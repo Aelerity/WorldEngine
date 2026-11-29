@@ -1,0 +1,31 @@
+<Project>
+  <!--
+    Shared, non-secret build discovery only. The installed official CS2
+    toolchain currently targets net48 with C# 9. Future projects should still
+    import the official Mod.props/Mod.targets rather than duplicating them.
+  -->
+  <PropertyGroup>
+    <RealWorldImporterExpectedTargetFramework>net48</RealWorldImporterExpectedTargetFramework>
+    <RealWorldImporterExpectedLangVersion>9.0</RealWorldImporterExpectedLangVersion>
+  </PropertyGroup>
+
+  <Import Project='$(MSBuildThisFileDirectory)local\Local.Build.props'
+          Condition='Exists(&apos;$(MSBuildThisFileDirectory)local\Local.Build.props&apos;)' />
+
+  <PropertyGroup>
+    <CS2GamePath Condition='&apos;$(CS2_GAME_PATH)&apos; != &apos;&apos;'>$(CS2_GAME_PATH)</CS2GamePath>
+    <CS2ManagedPath Condition='&apos;$(CS2ManagedPath)&apos; == &apos;&apos; and &apos;$(CS2GamePath)&apos; != &apos;&apos;'>$(CS2GamePath)\Cities2_Data\Managed</CS2ManagedPath>
+    <CS2ToolPath Condition='&apos;$(CS2ToolPath)&apos; == &apos;&apos; and &apos;$(CS2GamePath)&apos; != &apos;&apos;'>$(CS2GamePath)\Cities2_Data\Content\Game\.ModdingToolchain</CS2ToolPath>
+  </PropertyGroup>
+
+  <!--
+    The shipped assemblies and their symbol files name their sources as /_/...,
+    not by the folder they were built in (a folder under the builder's user
+    profile would put a Windows user name into every published copy and into
+    every stack trace a player pastes). No link to a source repository either.
+  -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'WorldEngine.Core' or '$(MSBuildProjectName)' == 'WorldEngine.Mod'">
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+</Project>

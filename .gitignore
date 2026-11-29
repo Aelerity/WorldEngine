@@ -1,0 +1,41 @@
+# Build outputs
+bin/
+obj/
+dist/
+artifacts/
+TestResults/
+src/WorldEngine.Mod/Library/
+
+# IDE and editor state
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.user
+*.suo
+*.userprefs
+
+# JavaScript dependencies
+node_modules/
+
+# Machine-local configuration and secrets
+local/*
+!local/README.md
+!local/Local.Build.props.example
+.env
+.env.*
+!.env.example
+research_private/
+
+# Symbols are generated beside normal build outputs. Intentionally packaged
+# symbols may be committed under packaging/ when that structure exists.
+*.pdb
+!packaging/**/*.pdb
+
+# Private research archives kept outside the product repository
+*_ReverseEngineering.zip
+*_ReverseEngineering/
+
+# Operating-system noise
+Thumbs.db
+.DS_Store

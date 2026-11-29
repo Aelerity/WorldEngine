@@ -1,0 +1,25 @@
+# Provisional rail additions to road-catalogue.txt (a real 1.6.4f1 export without tracks).
+# Replace with a real export of the track records once the Mod's catalogue exporter has run
+# on the installed game (Developer: export road catalogue; it now lists the track types too).
+#
+# Sources: the 1.6.0f1 runtime record docs/compatibility/CHECKPOINT_05B_RAIL.md (Double Train
+# Track: width 12, edge range 0..300, elevation limit 4; Oneway/Twoway Train Track and Double
+# Train Track - Twoway exist) and CHECKPOINT_05C_TRAM_PEDESTRIAN_BICYCLE.md (Oneway Tram Track -
+# Inside built standalone; Small Road carried tram tracks added as a composition upgrade).
+# Widths other than Double Train Track's are guesses; the planner reads them for clearances only.
+#
+# tramroad <prefab>: a road type the game lets carry tram tracks (tramTracks=1); every other
+# road in road-catalogue.txt gets tramTracks=0. Small Road is proven; the others are assumed.
+track	prefab=TrackPrefab:Double Train Track	width=12	kind=train	tracks=2	oneway=0	ground=1	upgrade=0	minEdge=0	height=0..4
+track	prefab=TrackPrefab:Twoway Train Track	width=8	kind=train	tracks=1	oneway=0	ground=1	upgrade=0	minEdge=0	height=0..4
+track	prefab=TrackPrefab:Oneway Train Track	width=8	kind=train	tracks=1	oneway=1	ground=1	upgrade=0	minEdge=0	height=0..4
+track	prefab=TrackPrefab:Double Tram Track	width=8	kind=tram	tracks=2	oneway=0	ground=1	upgrade=0	minEdge=0	height=0..4
+track	prefab=TrackPrefab:Oneway Tram Track	width=4	kind=tram	tracks=1	oneway=1	ground=1	upgrade=0	minEdge=0	height=0..4
+track	prefab=TrackPrefab:Double Subway Track	width=12	kind=subway	tracks=2	oneway=0	ground=1	upgrade=0	minEdge=0	height=0..4
+tramroad	RoadPrefab:Small Road
+tramroad	RoadPrefab:Small Road Oneway
+tramroad	RoadPrefab:Small Road Oneway - 1 lane
+tramroad	RoadPrefab:Medium Road
+tramroad	RoadPrefab:Medium Road Oneway
+tramroad	RoadPrefab:Large Road
+tramroad	RoadPrefab:Large Road Oneway

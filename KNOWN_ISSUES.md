@@ -1,0 +1,64 @@
+# Known issues
+
+These are the limits of World Engine 0.9.0-beta.1 that you will meet. The
+numbers come from measured runs on the places named; other places will differ,
+and none of them is a promise.
+
+In this page, and in the panel, a **rough** road is one the game would normally
+refuse to place, because it is too steep, overlaps another road or bends back
+on itself, and that the mod built anyway so the road network stays whole. The
+full Import report calls these roads "Forced".
+
+## Generating cannot be undone
+
+There is no undo. Generate only on a new empty map: the mod will not start on a
+map that already has roads or trees. If you cancel, the map is left partly built
+and cannot be continued; start again on a new map, and do not save the partly
+built one if you do not want it.
+
+## Some roads cannot be changed in a city without Anarchy
+
+About a tenth of the road pieces the mod builds cannot be changed in a city
+without a mod such as Anarchy. The game rejects edits to roads it considers too
+close together or misshapen, and that also affects the roads that meet them:
+you cannot join a road or a pipe to them without rebuilding them or using
+Anarchy.
+
+This was measured on San Francisco: in our runs between about 10 and 12 percent
+of the built road pieces, for example 2,599 of 25,809 at Road Detail
+Everything and Scale 120%. The finished screen shows the figure for your own
+map ("Roads you can't change in a city without the Anarchy mod: N of M (P%)").
+
+## Steep cities with stacked interchanges come out rough
+
+Where motorways and ramps cross over each other on steep ground, many roads
+come out rough. On Chongqing about 13 percent of the roads were rough.
+
+## Tunnels are partial
+
+Some tunnels are built and others are not. The Import report lists the roads
+that were left out or built rough.
+
+## Rail is weak in dense cities
+
+Surface railway and tram tracks are built, but in dense city centres expect
+gaps and rough pieces. Stations, stops and subway lines are not built.
+
+## Cliffs show the game's own rock colour
+
+Steep slopes are painted with the game's standard rock texture, not with the
+colour of the real rock.
+
+## A large city takes a long time
+
+Generating a large city takes 10 to 35 minutes, depending on the place, the
+Road Detail and your computer. The panel shows an estimate before you start and
+the time left while it works.
+
+## Other limits
+
+- Maps built with "Use Road Builder roads" need Road Builder and World Engine to
+  load. The option is off by default.
+- The place name search needs its server; when it is unavailable, type
+  coordinates instead.
+- The panel is in English only.

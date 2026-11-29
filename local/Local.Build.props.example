@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- Example only. Copy this file to Local.Build.props and use the real install path. -->
+    <CS2GamePath>C:\Path\To\Cities Skylines II</CS2GamePath>
+  </PropertyGroup>
+</Project>
+

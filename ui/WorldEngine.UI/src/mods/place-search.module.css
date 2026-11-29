@@ -1,0 +1,13 @@
+/* The search box, in the panel's look: a dark field, a plain button, and the results as rows. */
+.search { display:flex; flex-direction:row; align-items:center; }
+.search input { flex:1; height:30rem; padding:0 8rem; border:1rem solid rgba(255,255,255,.18); border-radius:4rem; color:#ffffff; background-color:rgba(0,0,0,.3); font-size:var(--fontSizeS); }
+.button { height:30rem; margin-left:6rem; padding:0 12rem; border:1rem solid rgba(255,255,255,.14); border-radius:4rem; color:#eaf2f6; background-color:rgba(255,255,255,.07); font-size:var(--fontSizeS); }
+.button:hover { background-color:rgba(255,255,255,.16); }
+/* A disabled button carries this class; the game's interface does not know the :disabled selector. */
+.off { opacity:.45; }
+.off:hover { background-color:rgba(255,255,255,.07); }
+.message { margin:5rem 0 0; color:rgba(234,242,246,.52); font-size:var(--fontSizeXS); }
+.results { margin-top:6rem; border-radius:3rem; overflow:hidden; }
+.result { display:block; width:100%; margin-top:2rem; padding:5rem 8rem; border:0; text-align:left; color:#eaf2f6; background-color:rgba(255,255,255,.05); font-size:var(--fontSizeXS); line-height:1.3; }
+.result:hover { background-color:rgba(255,255,255,.14); }
+.detail { color:rgba(234,242,246,.52); }

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Console test runner for WorldEngine.Core. Run it with: dotnet run, project tests/WorldEngine.Core.Tests -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>WorldEngine.Core.Tests</AssemblyName>
+    <RootNamespace>WorldEngine.Core.Tests</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\WorldEngine.Core\WorldEngine.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Mod's WinHTTP handler uses no game assembly, so it is compiled in here to be tested (ticket-114). -->
+    <Compile Include="..\..\src\WorldEngine.Mod\Network\WindowsHttpHandler.cs" Link="Mod\WindowsHttpHandler.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Recorded Nominatim responses replayed by the place search tests. -->
+    <None Include="PlaceSearch\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

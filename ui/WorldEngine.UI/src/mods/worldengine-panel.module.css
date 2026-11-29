@@ -1,0 +1,167 @@
+/* The panel is a compact tool window: a dark slate shell, outlined cards with small headings, chips for choices,
+   switches for what to build, and the Generate bar fixed under the scrolling cards. The accent is the game's own
+   (its interface variable), kept for the chosen chip, a switch that is on, the progress bar and Generate; sizes
+   are the game's text sizes and the font is the game's (nothing here names one).
+   The game's interface engine sets the rules this file keeps: flexbox only and no gap (margins instead), no
+   :disabled, a variable only in a single-value property (never in a shorthand such as border), and one piece of
+   text per element. */
+.anchor { position:absolute; top:7rem; right:10rem; z-index:1200; display:flex; flex-direction:column; align-items:flex-end; pointer-events:none; color:#eaf2f6; font-size:var(--fontSizeS); }
+
+/* The button that opens the panel: in the top right corner, in line with the editor's own bars. */
+.toggle { pointer-events:auto; height:36rem; padding:0 16rem; border:1rem solid rgba(255,255,255,.14); border-radius:4rem; color:#eaf2f6; background-color:rgba(22,28,37,.94); font-size:var(--fontSizeS); font-weight:bold; letter-spacing:.4rem; }
+.toggle:hover { background-color:rgba(40,49,62,.98); }
+.toggleOpen { color:var(--accentColorNormal); border-top-color:var(--accentColorNormal); border-right-color:var(--accentColorNormal); border-bottom-color:var(--accentColorNormal); border-left-color:var(--accentColorNormal); background-color:rgba(40,49,62,.98); }
+
+.panel { display:flex; flex-direction:column; width:440rem; margin-top:8rem; border:1rem solid rgba(255,255,255,.14); border-radius:6rem; background-color:rgba(22,28,37,.97); box-shadow:0 10rem 30rem rgba(0,0,0,.45); overflow:hidden; pointer-events:auto; }
+.titleBar { display:flex; flex-direction:row; align-items:center; justify-content:space-between; height:36rem; padding:0 6rem 0 12rem; background-color:rgba(0,0,0,.28); }
+.title { color:#ffffff; font-size:var(--fontSizeS); font-weight:bold; letter-spacing:.4rem; }
+.close { width:26rem; height:26rem; padding:7rem; border:0; border-radius:4rem; background-color:rgba(0,0,0,0); }
+.close:hover { background-color:rgba(255,255,255,.12); }
+/* A game glyph drawn in one colour: the glyph files are plain shapes, used as a mask. */
+.glyph { width:100%; height:100%; background-color:rgba(234,242,246,.74); mask-size:contain; mask-position:center; mask-repeat:no-repeat; -webkit-mask-size:contain; -webkit-mask-position:center; -webkit-mask-repeat:no-repeat; }
+
+/* Where the panel is: three numbered tabs, the current one lit, the ones behind it ticked. */
+.stages { display:flex; flex-direction:row; padding:6rem 6rem 0; }
+.stage { display:flex; flex:1; flex-direction:row; align-items:center; justify-content:center; height:26rem; margin:0 2rem; border-radius:3rem; color:rgba(234,242,246,.52); background-color:rgba(255,255,255,.04); font-size:var(--fontSizeXS); }
+.stageNow { color:#ffffff; background-color:rgba(255,255,255,.14); font-weight:bold; }
+.stageMark { display:flex; align-items:center; justify-content:center; width:16rem; height:16rem; margin-right:6rem; border-radius:8rem; color:rgba(234,242,246,.74); background-color:rgba(255,255,255,.12); font-size:11rem; font-weight:bold; }
+.stageMarkNow { color:#10161d; background-color:var(--accentColorNormal); }
+.stageDone { padding:3rem; background-color:#6fdc8c; }
+.stageDone .stageCheck { background-color:#10161d; }
+
+/* Bounded by the window height (vh, as the game's own panels use), so the cards scroll and Generate stays reachable. */
+.body { max-height:60vh; }
+.parts { padding:8rem 8rem 0; }
+.card { margin-bottom:8rem; border:1rem solid rgba(255,255,255,.12); border-radius:4rem; background-color:rgba(0,0,0,.2); overflow:hidden; }
+.cardHead { display:flex; flex-direction:row; align-items:center; justify-content:space-between; height:26rem; padding:0 10rem; border-bottom:1rem solid rgba(255,255,255,.08); background-color:rgba(255,255,255,.04); }
+.cardName { color:rgba(234,242,246,.74); font-size:var(--fontSizeXS); font-weight:bold; letter-spacing:.8rem; text-transform:uppercase; }
+.cardValue { color:#ffffff; font-size:var(--fontSizeS); font-weight:bold; }
+.cardBody { padding:8rem 10rem 10rem; }
+.cardBody p { margin:0; }
+
+.field { display:flex; flex-direction:row; justify-content:space-between; align-items:center; margin-top:6rem; }
+.field:first-child { margin-top:0; }
+.fieldControl { width:240rem; }
+.label { color:rgba(234,242,246,.74); }
+.field input,.goToFields input { flex:1; height:30rem; padding:0 8rem; border:1rem solid rgba(255,255,255,.18); border-radius:4rem; color:#ffffff; background-color:rgba(0,0,0,.3); font-size:var(--fontSizeS); }
+.field input { flex:none; width:240rem; }
+
+.plain { color:rgba(234,242,246,.74); }
+.note { margin:5rem 0 0 !important; color:rgba(234,242,246,.52); font-size:var(--fontSizeXS); line-height:1.4; }
+.warning { margin:6rem 0 0 !important; color:#ffb547; font-size:var(--fontSizeXS); line-height:1.4; }
+.question { margin:10rem 0 0 !important; color:#ffb547; }
+.chosenPlace { margin-top:8rem; padding:6rem 8rem; border-left:2rem solid #6fdc8c; border-radius:2rem; background-color:rgba(255,255,255,.05); }
+.placeName { color:#ffffff; font-weight:bold; line-height:1.35; }
+.chosenPlace .note { margin-top:2rem !important; }
+.headRow { display:flex; flex-direction:row; align-items:center; justify-content:space-between; }
+.headRow .chip { flex:none; width:70rem; }
+.heading { color:#ffffff; font-size:var(--fontSizeXL); font-weight:bold; }
+.stepCount { color:rgba(234,242,246,.52); font-size:var(--fontSizeXS); font-weight:bold; letter-spacing:.8rem; text-transform:uppercase; }
+.step { margin-top:2rem !important; color:#ffffff; font-size:var(--fontSizeL); font-weight:bold; }
+.times { display:flex; flex-direction:row; justify-content:space-between; color:rgba(234,242,246,.74); font-size:var(--fontSizeXS); }
+.advice { display:flex; flex-direction:row; align-items:center; justify-content:space-between; margin-top:8rem; padding:4rem 4rem 4rem 8rem; border-radius:3rem; background-color:rgba(255,255,255,.05); }
+.advice .chip { flex:none; width:64rem; }
+.adviceText { color:#eaf2f6; }
+
+/* Buttons. A disabled one carries .off: the game's interface does not know the :disabled selector. */
+.off { opacity:.45; }
+.button,.accentButton { height:30rem; padding:0 12rem; border:1rem solid rgba(255,255,255,.14); border-radius:4rem; color:#eaf2f6; background-color:rgba(255,255,255,.07); font-size:var(--fontSizeS); }
+.button:hover { background-color:rgba(255,255,255,.16); }
+.button.off:hover { background-color:rgba(255,255,255,.07); }
+.accentButton { color:#10161d; background-color:var(--accentColorNormal); font-weight:bold; }
+.actions { display:flex; flex-direction:row; flex-wrap:wrap; margin-top:10rem; }
+.actions:first-child { margin-top:0; }
+.actions button { margin-right:6rem; }
+
+/* A choice of one: chips in a row, the chosen one lit in the accent. */
+.chips { display:flex; flex-direction:row; }
+.chip,.chipOn { flex:1; height:28rem; margin-right:4rem; padding:0 6rem; border:1rem solid rgba(255,255,255,.14); border-radius:4rem; color:rgba(234,242,246,.74); background-color:rgba(255,255,255,.05); font-size:var(--fontSizeXS); }
+.chip:last-child,.chipOn:last-child { margin-right:0; }
+.chip:hover { color:#ffffff; background-color:rgba(255,255,255,.14); }
+.chip.off:hover { background-color:rgba(255,255,255,.05); }
+.chipOn { color:#10161d; background-color:var(--accentColorNormal); border-top-color:var(--accentColorNormal); border-right-color:var(--accentColorNormal); border-bottom-color:var(--accentColorNormal); border-left-color:var(--accentColorNormal); font-weight:bold; }
+
+/* What to build: under each group's small heading, switches in two columns. */
+.layerGroup { margin-top:8rem; }
+.layerGroup:first-child { margin-top:0; }
+.layerHeading { margin-bottom:2rem; color:rgba(234,242,246,.52); font-size:11rem; font-weight:bold; letter-spacing:.8rem; text-transform:uppercase; }
+.switches { display:flex; flex-direction:row; flex-wrap:wrap; margin-right:-4rem; }
+.half { width:50%; padding-right:4rem; }
+.switchRow { display:flex; flex-direction:row; align-items:center; justify-content:space-between; width:100%; min-height:28rem; margin-top:4rem; padding:4rem 8rem; border:0; border-radius:3rem; color:#eaf2f6; background-color:rgba(255,255,255,.05); font-size:var(--fontSizeXS); line-height:1.3; }
+.switchRow:hover { background-color:rgba(255,255,255,.12); }
+.switchRow.off:hover { background-color:rgba(255,255,255,.05); }
+.switchName { flex:1; padding-right:8rem; text-align:left; white-space:normal; }
+.switch { flex-shrink:0; width:30rem; height:16rem; padding:2rem; border-radius:8rem; background-color:rgba(255,255,255,.2); }
+.knob { width:12rem; height:12rem; border-radius:6rem; background-color:#c9d3da; }
+.switchOn { background-color:var(--accentColorNormal); }
+.switchOn .knob { margin-left:14rem; background-color:#ffffff; }
+
+.stepper { display:flex; flex-direction:row; align-items:center; width:240rem; }
+.stepButton { width:30rem; height:28rem; padding:0; border:1rem solid rgba(255,255,255,.14); border-radius:4rem; color:#eaf2f6; background-color:rgba(255,255,255,.07); font-size:var(--fontSizeM); }
+.stepButton:hover { background-color:rgba(255,255,255,.16); }
+.stepperValue { flex:1; text-align:center; color:#ffffff; font-weight:bold; }
+
+.bar { height:10rem; margin:10rem 0 8rem; border-radius:5rem; overflow:hidden; background-color:rgba(0,0,0,.4); }
+.barFill { height:100%; border-radius:5rem; background-color:var(--accentColorNormal); }
+.miniBar { display:block; width:260rem; margin-top:8rem; padding:8rem 12rem; border:1rem solid rgba(255,255,255,.14); border-radius:6rem; text-align:left; color:#eaf2f6; background-color:rgba(22,28,37,.97); font-size:var(--fontSizeXS); pointer-events:auto; }
+.miniBar:hover { background-color:rgba(40,49,62,.98); }
+.miniBar .bar { height:6rem; margin:6rem 0 4rem; }
+
+/* What was built: one row per line, the name on the left and its counts on the right, each count in its tone. */
+.table { border-radius:3rem; overflow:hidden; font-size:var(--fontSizeXS); line-height:1.4; }
+.row { display:flex; flex-direction:row; align-items:flex-start; margin-top:2rem; padding:5rem 8rem; background-color:rgba(255,255,255,.05); }
+.row:first-child { margin-top:0; }
+.rowName { width:136rem; flex-shrink:0; padding-right:8rem; color:rgba(234,242,246,.74); }
+.rowValue { flex:1; color:#eaf2f6; }
+.counts { display:flex; flex:1; flex-direction:row; }
+.count { display:flex; flex:1; flex-direction:row; align-items:flex-start; }
+.good,.rough,.missing,.zero { margin-right:4rem; font-weight:bold; }
+.good { color:#6fdc8c; }
+.rough { color:#ffb547; }
+.missing { color:#ff7d6e; }
+.zero { color:rgba(234,242,246,.4); }
+.countName { color:rgba(234,242,246,.6); }
+/* The roads that need the Anarchy mod: set apart from the table by an amber edge. */
+.anarchy { margin-top:8rem !important; padding:6rem 8rem; border-left:2rem solid #ffb547; border-radius:2rem; color:#eaf2f6; background-color:rgba(255,181,71,.08); font-size:var(--fontSizeXS); line-height:1.4; }
+.listLine { color:#eaf2f6; line-height:1.5; }
+/* Long unbroken text (a file name, a pasted address) wraps instead of running past the panel's edge. */
+.path { overflow-wrap:break-word; }
+
+/* A fold: a card heading that opens what is under it. */
+.foldHead,.groupHead { display:flex; flex-direction:row; align-items:center; width:100%; height:28rem; padding:0 10rem; border:0; text-align:left; color:rgba(234,242,246,.74); background-color:rgba(255,255,255,.04); font-size:var(--fontSizeXS); font-weight:bold; letter-spacing:.8rem; text-transform:uppercase; }
+.foldHead:hover,.groupHead:hover { color:#ffffff; background-color:rgba(255,255,255,.1); }
+.foldOpen { border-bottom:1rem solid rgba(255,255,255,.08); }
+.foldHead .arrow,.groupHead .arrow { width:10rem; height:10rem; margin-right:8rem; }
+.group { margin:6rem; border:1rem solid rgba(255,255,255,.1); border-radius:3rem; overflow:hidden; }
+.groupHead { color:#eaf2f6; background-color:rgba(255,255,255,.03); font-size:var(--fontSizeS); letter-spacing:.4rem; text-transform:none; }
+.groupBody { padding:8rem 8rem 10rem; border-top:1rem solid rgba(255,255,255,.08); }
+.groupBody p { margin:0; }
+.part { margin-top:8rem; }
+.part:first-child { margin-top:0; }
+
+.goToFields { display:flex; flex-direction:row; align-items:center; margin-top:4rem; }
+.goToFields button { margin-left:6rem; }
+.clear { width:30rem; height:30rem; flex-shrink:0; padding:9rem; border:1rem solid rgba(255,255,255,.14); border-radius:4rem; background-color:rgba(255,255,255,.07); }
+.clear:hover { background-color:rgba(255,255,255,.16); }
+.targets { display:flex; flex-direction:row; flex-wrap:wrap; margin-top:4rem; }
+.target { height:24rem; margin:4rem 4rem 0 0; padding:0 8rem; border:1rem solid rgba(255,255,255,.14); border-radius:4rem; color:rgba(234,242,246,.74); background-color:rgba(255,255,255,.05); font-size:var(--fontSizeXS); }
+.target:hover { color:#ffffff; background-color:rgba(255,255,255,.14); }
+/* Always present with room reserved, so a status or error line appearing does not move anything. */
+.goToStatus { min-height:34rem; margin:6rem 0 0 !important; color:rgba(234,242,246,.52); font-size:var(--fontSizeXS); line-height:17rem; }
+
+/* Generate: fixed under the cards, so it is always in reach. */
+.dock { padding:8rem 10rem 10rem; border-top:1rem solid rgba(255,255,255,.12); background-color:rgba(0,0,0,.28); }
+.dock p { margin:0; }
+.dockLine { margin-bottom:6rem !important; color:rgba(234,242,246,.74); font-size:var(--fontSizeXS); }
+.primary { width:100%; height:40rem; border:0; border-radius:4rem; color:#10161d; background-color:var(--accentColorNormal); font-size:var(--fontSizeM); font-weight:bold; letter-spacing:.4rem; }
+.primary:hover { background-color:var(--accentColorNormal-hover); }
+.primary:active { background-color:var(--accentColorNormal-pressed); }
+.primary.off { color:rgba(234,242,246,.6); background-color:rgba(255,255,255,.1); opacity:1; }
+.primary.off:hover { background-color:rgba(255,255,255,.1); }
+
+.footer { padding:6rem 10rem 8rem; border-top:1rem solid rgba(255,255,255,.08); background-color:rgba(0,0,0,.4); }
+.footer p { margin:0; }
+.version { color:rgba(234,242,246,.52); font-size:11rem; }
+.creditsToggle { margin-top:2rem; padding:0; border:0; text-align:left; white-space:normal; color:rgba(234,242,246,.52); background-color:rgba(0,0,0,0); font-size:11rem; line-height:1.35; }
+.creditsToggle:hover { color:#ffffff; }
+.credits { max-height:22vh; margin-top:4rem; }
