@@ -16,6 +16,13 @@ map that already has roads or trees. If you cancel, the map is left partly built
 and cannot be continued; start again on a new map, and do not save the partly
 built one if you do not want it.
 
+## Leave the editor's tools alone while it generates
+
+Opening Photo Mode, or picking another editor tool, while the mod is building
+roads can stall the Import: the step and the time left stop changing and it
+does not resume. If that happens, start again on a new map. Wait for the
+finished screen before using Photo Mode.
+
 ## Some roads cannot be changed in a city without Anarchy
 
 About a tenth of the road pieces the mod builds cannot be changed in a city
