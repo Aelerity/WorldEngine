@@ -133,14 +133,100 @@ namespace WorldEngine.Core.Panel
             [ImportStep.RoadCheck] = new StepRate(0.5, 0.0042),
         });
 
+        /// <summary>
+        /// A step's seconds per piece grow with the size of the map: every frame is longer on a
+        /// fuller map and a dense city has more refused roads to try again. Measured 2026-11-30 on
+        /// the development machine (build 92737b18, Everything): the Roads step took 6 ms a road
+        /// piece in Queenstown (6855 pieces), 24 ms in San Francisco (29460) and 28 ms in Paris
+        /// (about 46000); traffic control 0.6, 2.6 and 4.6 ms; paths 1.0, 2.3 and 8.0 ms a unit.
+        /// One rate for every size made a town's Import teach the next city's estimate (San
+        /// Francisco was estimated at 15 minutes after two Queenstown runs and took 23). So there
+        /// are three sets of rates, each learnt only from Imports of its own size, and an Import
+        /// between two sizes is estimated between their rates (<see cref="Weights"/>).
+        /// </summary>
+        public enum MapSize { Small, City, Large }
+
+        /// <summary>Road pieces up to which a map is small, from which it is fully a city, up to which it is, and from which it is large.</summary>
+        public const double SmallUpTo = 8000d, CityFrom = 15000d, CityUpTo = 35000d, LargeFrom = 45000d;
+
+        /// <summary>
+        /// The small-map rates: Queenstown 1:1 (2026-11-30: 6855 road and 6943 path pieces, 1075739
+        /// trees; planning 30 s, roads 57 s, paths 43 s, traffic control 4.4 s, names 2.7 s, trees
+        /// 67 s, natural resources 5.1 s, water check 13 s, road check 15.5 s; 242 s in all) and
+        /// Yosemite (see <see cref="Defaults"/>). Roads and paths wait 15 s from their start for
+        /// the water before their second pass (the Mod's RoadSubmissionSystem.RetryDelaySeconds),
+        /// which is most of a small map's fixed part.
+        /// </summary>
+        private static readonly IReadOnlyDictionary<ImportStep, StepRate> SmallDefaults = new Dictionary<ImportStep, StepRate>
+        {
+            [ImportStep.Planning] = new StepRate(25, 0.0007),
+            [ImportStep.Roads] = new StepRate(15, 0.006),
+            [ImportStep.Paths] = new StepRate(10, 0.0012),
+            [ImportStep.TrafficControl] = new StepRate(0.5, 0.0006),
+            [ImportStep.RoadUpgrades] = new StepRate(0, 0.0002),
+            [ImportStep.RoadNames] = new StepRate(2, 0.0001),
+            [ImportStep.Trees] = new StepRate(0.1, 0.00005),
+            [ImportStep.NaturalResources] = new StepRate(4, 0.00015),
+            [ImportStep.WaterCheck] = new StepRate(6, 0.001),
+            [ImportStep.RoadCheck] = new StepRate(0.5, 0.0022),
+        };
+
+        /// <summary>
+        /// The large-map rates: Paris 1:1 (2026-11-30, build 2435a232: about 45800 road, 43000 path
+        /// and 5460 track pieces; planning 461 s, roads 1271 s, rail 286 s, paths 1449 s, traffic
+        /// control 212 s, upgrades 185 s, names 12.8 s, natural resources 12.3 s, water check 15 s,
+        /// road check 249 s; 4192 s in all).
+        /// </summary>
+        private static readonly IReadOnlyDictionary<ImportStep, StepRate> LargeDefaults = new Dictionary<ImportStep, StepRate>
+        {
+            [ImportStep.Planning] = new StepRate(25, 0.0095),
+            [ImportStep.Roads] = new StepRate(1, 0.0277),
+            [ImportStep.Rail] = new StepRate(0, 0.052),
+            [ImportStep.Paths] = new StepRate(0, 0.008),
+            [ImportStep.TrafficControl] = new StepRate(0.5, 0.0046),
+            [ImportStep.RoadUpgrades] = new StepRate(0, 0.004),
+            [ImportStep.RoadCheck] = new StepRate(0.5, 0.0054),
+        };
+
         /// <summary>Road pieces a path piece may join, in a Paths step's work units.</summary>
         public const double RoadPiecesPerPathUnit = 3d;
 
-        private readonly IReadOnlyDictionary<ImportStep, StepRate> _rates;
+        // The city rates, and what the small and the large maps' rates differ in (learnt or default).
+        private readonly IReadOnlyDictionary<ImportStep, StepRate> _rates, _small, _large;
 
-        private ImportRates(IReadOnlyDictionary<ImportStep, StepRate> rates) { _rates = rates; }
+        private ImportRates(IReadOnlyDictionary<ImportStep, StepRate> rates, IReadOnlyDictionary<ImportStep, StepRate>? small = null,
+            IReadOnlyDictionary<ImportStep, StepRate>? large = null)
+        {
+            _rates = rates;
+            _small = small ?? new Dictionary<ImportStep, StepRate>();
+            _large = large ?? new Dictionary<ImportStep, StepRate>();
+        }
 
+        /// <summary>A step's rate on a city-sized map.</summary>
         public StepRate this[ImportStep step] => _rates.TryGetValue(step, out StepRate? rate) ? rate : Defaults._rates[step];
+
+        /// <summary>A step's rate on a map of this size: learnt for the size, else the size's default, else the city's.</summary>
+        public StepRate For(MapSize size, ImportStep step)
+        {
+            if (size == MapSize.City) return this[step];
+            IReadOnlyDictionary<ImportStep, StepRate> learnt = size == MapSize.Small ? _small : _large, defaults = size == MapSize.Small ? SmallDefaults : LargeDefaults;
+            return learnt.TryGetValue(step, out StepRate? rate) || defaults.TryGetValue(step, out rate) ? rate : Defaults._rates[step];
+        }
+
+        /// <summary>The size a finished Import of this work teaches: the nearest one.</summary>
+        public static MapSize SizeOf(WorkUnits work) =>
+            work.RoadPieces < (SmallUpTo + CityFrom) / 2d ? MapSize.Small : work.RoadPieces > (CityUpTo + LargeFrom) / 2d ? MapSize.Large : MapSize.City;
+
+        /// <summary>How much each size's rates count for this work: one size, or two neighbours by the road pieces between them.</summary>
+        public static (double Small, double City, double Large) Weights(WorkUnits work)
+        {
+            double pieces = work.RoadPieces;
+            if (pieces <= SmallUpTo) return (1d, 0d, 0d);
+            if (pieces < CityFrom) { double city = (pieces - SmallUpTo) / (CityFrom - SmallUpTo); return (1d - city, city, 0d); }
+            if (pieces <= CityUpTo) return (0d, 1d, 0d);
+            if (pieces < LargeFrom) { double large = (pieces - CityUpTo) / (LargeFrom - CityUpTo); return (0d, 1d - large, large); }
+            return (0d, 0d, 1d);
+        }
 
         /// <summary>
         /// A step's work units: road pieces for planning and every step that works on the roads (and
@@ -160,8 +246,10 @@ namespace WorldEngine.Core.Panel
         /// <summary>The seconds a step takes for this work.</summary>
         public double Seconds(ImportStep step, WorkUnits work)
         {
-            StepRate rate = this[step];
-            return rate.FixedSeconds + rate.SecondsPerUnit * Units(step, work);
+            double units = Units(step, work);
+            double At(MapSize size) { StepRate rate = For(size, step); return rate.FixedSeconds + rate.SecondsPerUnit * units; }
+            (double small, double city, double large) = Weights(work);
+            return (small > 0d ? small * At(MapSize.Small) : 0d) + (city > 0d ? city * At(MapSize.City) : 0d) + (large > 0d ? large * At(MapSize.Large) : 0d);
         }
 
         /// <summary>
@@ -174,11 +262,12 @@ namespace WorldEngine.Core.Panel
         {
             if (measuredSeconds == null) throw new ArgumentNullException(nameof(measuredSeconds));
             if (work == null) throw new ArgumentNullException(nameof(work));
-            var rates = ((ImportStep[])Enum.GetValues(typeof(ImportStep))).ToDictionary(s => s, s => this[s]);
+            MapSize size = SizeOf(work);
+            var rates = ((ImportStep[])Enum.GetValues(typeof(ImportStep))).ToDictionary(s => s, s => For(size, s));
             foreach (KeyValuePair<ImportStep, double> measured in measuredSeconds)
             {
                 if (double.IsNaN(measured.Value) || double.IsInfinity(measured.Value) || measured.Value < 0d) continue;
-                StepRate old = this[measured.Key];
+                StepRate old = For(size, measured.Key);
                 if (old.SecondsPerUnit > 0d)
                 {
                     double units = Units(measured.Key, work);
@@ -188,7 +277,8 @@ namespace WorldEngine.Core.Panel
                 }
                 else rates[measured.Key] = new StepRate(Blend(old.FixedSeconds, measured.Value), 0d);
             }
-            return new ImportRates(rates);
+            return size == MapSize.City ? new ImportRates(rates, _small, _large)
+                : size == MapSize.Small ? new ImportRates(_rates, rates, _large) : new ImportRates(_rates, _small, rates);
         }
 
         /// <summary>Fewer units than this measure the fixed part more than the rate.</summary>
@@ -216,6 +306,10 @@ namespace WorldEngine.Core.Panel
                 .Append("format\t").Append(Format).Append('\n');
             foreach (ImportStep step in (ImportStep[])Enum.GetValues(typeof(ImportStep)))
                 text.Append(step).Append('\t').Append(Number(this[step].FixedSeconds)).Append('\t').Append(Number(this[step].SecondsPerUnit)).Append('\n');
+            // Then what small and large maps have learnt, as "Small:Step" and "Large:Step" lines.
+            foreach (MapSize size in new[] { MapSize.Small, MapSize.Large })
+                foreach (KeyValuePair<ImportStep, StepRate> rate in (size == MapSize.Small ? _small : _large).OrderBy(r => r.Key))
+                    text.Append(size).Append(':').Append(rate.Key).Append('\t').Append(Number(rate.Value.FixedSeconds)).Append('\t').Append(Number(rate.Value.SecondsPerUnit)).Append('\n');
             return text.ToString();
         }
 
@@ -227,6 +321,8 @@ namespace WorldEngine.Core.Panel
         {
             if (string.IsNullOrEmpty(text)) return Defaults;
             var rates = new Dictionary<ImportStep, StepRate>();
+            var small = new Dictionary<ImportStep, StepRate>();
+            var large = new Dictionary<ImportStep, StepRate>();
             bool format = false;
             foreach (string raw in text!.Split('\n'))
             {
@@ -239,11 +335,15 @@ namespace WorldEngine.Core.Panel
                     format = true;
                     continue;
                 }
-                if (fields.Length != 3 || !Enum.TryParse(fields[0], out ImportStep step) || !Enum.IsDefined(typeof(ImportStep), step)
+                Dictionary<ImportStep, StepRate> into = rates;
+                string name = fields[0];
+                if (name.StartsWith("Small:", StringComparison.Ordinal)) { into = small; name = name.Substring(6); }
+                else if (name.StartsWith("Large:", StringComparison.Ordinal)) { into = large; name = name.Substring(6); }
+                if (fields.Length != 3 || !Enum.TryParse(name, out ImportStep step) || !Enum.IsDefined(typeof(ImportStep), step)
                     || !TryNumber(fields[1], out double fixedSeconds) || !TryNumber(fields[2], out double perUnit)) continue;
-                rates[step] = new StepRate(fixedSeconds, perUnit);
+                into[step] = new StepRate(fixedSeconds, perUnit);
             }
-            return format ? new ImportRates(rates) : Defaults;
+            return format ? new ImportRates(rates, small, large) : Defaults;
         }
 
         private static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
@@ -297,6 +397,9 @@ namespace WorldEngine.Core.Panel
         /// </summary>
         public const double CorrectionPriorSeconds = 60d;
 
+        /// <summary>The most a run may be taken to be slower than estimated (Hong Kong's paths ran five times their estimate).</summary>
+        public const double MaximumCorrection = 8d;
+
         /// <summary>
         /// The measured step times a finished Import may teach the rates (<see cref="ImportRates.Learn"/>):
         /// only steps the Import listed, not the step of a Layer that failed (it ended early or did
@@ -330,23 +433,70 @@ namespace WorldEngine.Core.Panel
                 actual += step.Value;
                 estimated += rates.Seconds(step.Key, work);
             }
-            return Math.Max(0.25d, Math.Min(4d, (actual + CorrectionPriorSeconds) / (estimated + CorrectionPriorSeconds)));
+            return Math.Max(0.25d, Math.Min(MaximumCorrection, (actual + CorrectionPriorSeconds) / (estimated + CorrectionPriorSeconds)));
         }
 
+        /// <summary>A step's own pace is believed in full once it reports this share done; before that it is blended with the estimate.</summary>
+        public const double TrustedShare = 0.25;
+
+        /// <summary>A step's own pace is not used before it has run this long.</summary>
+        public const double PaceSeconds = 5d;
+
+        /// <summary>A step that reports no share and has run past its estimate is taken to need this share of its time so far again.</summary>
+        public const double OverrunShare = 0.1;
+
         /// <summary>
-        /// Seconds left of the running Import: the rest of the current step (by the share it reports,
-        /// else by the time it has run) plus the steps after it, corrected by how this run is going.
-        /// Null while the plan is still being worked out.
+        /// Seconds left of the running Import: the rest of the current step plus the steps after it,
+        /// corrected by how this run is going. Null without work to count (no place check before the
+        /// plan). While the plan is worked out the work is the guess from the place check, so the
+        /// number is rough.
+        /// <para>The rest of the current step (decided after the runs of 2026-11-30, where the time
+        /// left stood still for half an hour): by the pace the step itself shows once it reports a
+        /// share done (<see cref="RestOfStep"/>), and a step that takes longer than estimated makes
+        /// the steps after it longer at once, not only when it ends.</para>
         /// </summary>
         public static double? Left(IReadOnlyList<ImportStep> steps, ImportStep current, double share, TimeSpan elapsed,
             WorkUnits? work, ImportRates rates, StepTimes times)
         {
-            if (work == null || current == ImportStep.Planning) return null;
+            if (work == null) return null;
             double factor = Correction(times, work, rates);
-            double now = rates.Seconds(current, work) * factor;
+            bool planning = current == ImportStep.Planning;
+            double estimate = rates.Seconds(current, work);
             double inStep = times.Current == current ? Math.Max(0d, (elapsed - times.CurrentStart).TotalSeconds) : 0d;
-            double rest = share > 0d && !double.IsNaN(share) ? now * (1d - Math.Min(1d, share)) : Math.Max(0d, now - inStep);
-            return rest + steps.Where(s => s > current).Sum(s => rates.Seconds(s, work)) * factor;
+            double rest = RestOfStep(estimate * (planning ? 1d : factor), inStep, share);
+            // Planning waits for downloads and says nothing about the map steps; any other step running long does.
+            double live = planning ? factor : Math.Max(factor, Correction(times, work, rates, estimate, inStep + rest));
+            return rest + steps.Where(s => s > current).Sum(s => rates.Seconds(s, work)) * live;
+        }
+
+        /// <summary>
+        /// Seconds the current step still needs. With a share done: the pace it has shown (time so
+        /// far for the share done), blended with the estimate until <see cref="TrustedShare"/> is
+        /// done. Without one: the estimate less the time so far, and once past the estimate
+        /// <see cref="OverrunShare"/> of the time so far, since it is still going.
+        /// </summary>
+        public static double RestOfStep(double estimate, double inStep, double share)
+        {
+            if (double.IsNaN(share) || share <= 0d) return Math.Max(estimate - inStep, inStep > estimate ? OverrunShare * inStep : 0d);
+            share = Math.Min(1d, share);
+            double byEstimate = estimate * (1d - share);
+            if (inStep < PaceSeconds) return byEstimate;
+            double byPace = inStep * (1d - share) / share;
+            double trust = Math.Min(1d, share / TrustedShare);
+            return trust * byPace + (1d - trust) * byEstimate;
+        }
+
+        /// <summary>The correction with the current step counted too: its estimate against the time it is now expected to take in all.</summary>
+        private static double Correction(StepTimes times, WorkUnits work, ImportRates rates, double currentEstimate, double currentExpected)
+        {
+            double actual = currentExpected, estimated = currentEstimate;
+            foreach (KeyValuePair<ImportStep, double> step in times.Finished)
+            {
+                if (step.Key == ImportStep.Planning) continue;
+                actual += step.Value;
+                estimated += rates.Seconds(step.Key, work);
+            }
+            return Math.Max(0.25d, Math.Min(MaximumCorrection, (actual + CorrectionPriorSeconds) / (estimated + CorrectionPriorSeconds)));
         }
     }
 }

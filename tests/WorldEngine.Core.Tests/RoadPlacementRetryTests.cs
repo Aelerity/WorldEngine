@@ -26,6 +26,26 @@ namespace WorldEngine.Core.Tests
             Check(retries.Next(2).Count == 0 && retries.Remaining.SequenceEqual(pieces.Skip(1)),
                 "a pass without a build leaves the rest for alternatives");
 
+            // Near: later rounds retry only the pieces meeting a piece the round before built.
+            var chain = Enumerable.Range(0, 4).Select(i =>
+                new RoadSubmission("chain " + i, "c" + i, "q" + i, "road", "n" + i, "n" + (i == 2 ? 9 : i + 1),
+                    new RoadPoint(i, 0), new RoadPoint(i, 10), new RoadPoint(i, 20), new RoadPoint(i, 30))).ToArray();
+            retries = new UnchangedRoadRetries(chain, alone: true, near: true);
+            Check(retries.Next(0).SequenceEqual(chain) && retries.PreviewAlone, "near: the first round tries every piece, each alone");
+            retries.MarkTried(chain[0]);
+            retries.MarkBuilt(chain[0]);
+            Check(retries.Next(1).SequenceEqual(new[] { chain[1] }), "near: the second round tries only the piece meeting the built one");
+            retries.MarkTried(chain[1]);
+            retries.MarkBuilt(chain[1]);
+            Check(retries.Next(2).SequenceEqual(new[] { chain[2] }), "near: the third round follows the newly built piece");
+            retries.MarkTried(chain[2]);
+            Check(retries.Next(3).Count == 0 && retries.Remaining.SequenceEqual(chain.Skip(2)), "near: a round that builds nothing ends the retry");
+            retries = new UnchangedRoadRetries(chain, alone: true, near: true);
+            retries.Next(0);
+            retries.MarkTried(chain[3]);
+            retries.MarkBuilt(chain[3]);
+            Check(retries.Next(1).Count == 0 && retries.Remaining.Count() == 3, "near: no piece meets the built one, so no further round");
+
             retries = new UnchangedRoadRetries(pieces);
             for (int i = 0; i < 4; i++)
             {

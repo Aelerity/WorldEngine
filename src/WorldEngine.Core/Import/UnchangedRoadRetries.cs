@@ -14,8 +14,21 @@ namespace WorldEngine.Core.Import
         private readonly HashSet<RoadSubmission> _tried = new HashSet<RoadSubmission>();
         private readonly HashSet<RoadSubmission> _soloRefusalsSinceApply = new HashSet<RoadSubmission>();
 
-        public UnchangedRoadRetries(IEnumerable<RoadSubmission> pieces)
+        private readonly bool _alone;
+
+        /// <param name="alone">Preview every piece on its own from the first round (see <see cref="PreviewAlone"/>).</param>
+        private readonly bool _near;
+        private readonly HashSet<string> _builtEnds = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <param name="near">
+        /// After the first round, retry only the pieces that meet a piece the round before built. A piece far from
+        /// every new road is previewed against the same roads as before: San Francisco 2026-11-30, the second and
+        /// third rounds previewed 1,160 pieces again in 86 s and built 2. Behind a switch until compared.
+        /// </param>
+        public UnchangedRoadRetries(IEnumerable<RoadSubmission> pieces, bool alone = false, bool near = false)
         {
+            _alone = alone;
+            _near = near;
             _order = pieces.Distinct().ToArray();
             _remaining = new HashSet<RoadSubmission>(_order);
         }
@@ -25,7 +38,10 @@ namespace WorldEngine.Core.Import
         public int Accepted { get; private set; }
         public int Splits { get; private set; }
         // Every first-round refusal is isolated. Later rounds can go straight to single pieces.
-        public bool PreviewAlone => Pass > 1;
+        // So can the first round: most pieces are refused again (San Francisco 2026-11-30: 31 of 692
+        // accepted), and halving a batch down to each refused piece took 1369 previews where one
+        // preview a piece takes 692. Behind a switch until a run with it has been compared.
+        public bool PreviewAlone => Pass > 1 || _alone;
         public IEnumerable<RoadSubmission> Remaining => _order.Where(_remaining.Contains);
 
         public bool BudgetExpired(double elapsedSeconds) => elapsedSeconds >= BudgetSeconds;
@@ -35,11 +51,16 @@ namespace WorldEngine.Core.Import
             if (BudgetExpired(elapsedSeconds) || Pass == PassLimit || (Pass > 0 && Accepted == 0)
                 || !_remaining.Any(NeedsSoloPreview))
                 return Array.Empty<RoadSubmission>();
+            RoadSubmission[] next = _near && Pass > 0
+                ? Remaining.Where(p => _builtEnds.Contains(p.StartEndpoint) || _builtEnds.Contains(p.EndEndpoint)).ToArray()
+                : Remaining.ToArray();
+            if (next.Length == 0) return next;
             Pass++;
             _tried.Clear();
+            _builtEnds.Clear();
             Accepted = 0;
             Splits = 0;
-            return Remaining.ToArray();
+            return next;
         }
 
         /// <summary>Split any refused preview, including one with a directly attributed error.</summary>
@@ -72,6 +93,8 @@ namespace WorldEngine.Core.Import
             if (_tried.Contains(piece) && _remaining.Remove(piece))
             {
                 Accepted++;
+                _builtEnds.Add(piece.StartEndpoint);
+                _builtEnds.Add(piece.EndEndpoint);
                 _soloRefusalsSinceApply.Clear();
             }
         }

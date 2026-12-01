@@ -6,7 +6,7 @@ Generate; the mod downloads open map data for that place and builds its
 terrain, water, roads and street names, paths, rail and tram tracks, trees,
 ground paint and natural resources as well as the game allows.
 
-This is a beta, version 0.9.0-beta.1. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
+This is a beta, version 0.9.0-beta.2. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
 before you rely on a result.
 
 ## What you need

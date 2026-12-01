@@ -1,5 +1,17 @@
 # Change log
 
+## 0.9.0-beta.2
+
+- Steep shores meet the water as a smooth line; the jagged steps along cliff
+  coasts such as Monaco's are gone. A path at the very foot of a cliff can
+  stand higher over the ground than before.
+- Generating is faster: frames are no longer held back during an Import, and
+  joining roads and paths to roads already built takes far less time on large
+  maps.
+- The time left follows the pace of the current step, and the estimate before
+  you press Generate uses separate rates for small, city-sized and large maps.
+- The log of an Import is kept when a file could not be written.
+
 ## 0.9.0-beta.1
 
 First public beta, for Cities: Skylines II 1.6.4f1.

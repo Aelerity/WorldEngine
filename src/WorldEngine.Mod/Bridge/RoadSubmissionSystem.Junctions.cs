@@ -44,16 +44,18 @@ namespace WorldEngine.Mod.Bridge
 
             using NativeArray<Entity> edges = _roadEdges.ToEntityArray(Allocator.Temp);
             using NativeArray<Curve> curves = _roadEdges.ToComponentDataArray<Curve>(Allocator.Temp);
+            Dictionary<long, List<int>> cells = EdgeCells(curves, EdgeSearchMetres);
             foreach (var want in wanted)
             {
                 float best = float.PositiveInfinity;
+                if (!cells.TryGetValue(EdgeCell(want.Value.xz), out List<int>? near)) continue;
                 var arms = _appliedArms[want.Key].Select(arm =>
                 {
                     RoadSubmission s = arm.Piece;
                     var course = new Bezier4x2(Xz(s.Start), Xz(s.Control1), Xz(s.Control2), Xz(s.End));
                     return (Prefab: Prefab(s.PrefabId), Probe: MathUtils.Position(course, arm.Start ? 0.25f : 0.75f));
                 }).ToArray();
-                for (int i = 0; i < edges.Length; i++)
+                foreach (int i in near)
                 {
                     Bezier4x3 curve = curves[i].m_Bezier;
                     if (!NearBounds(curve.xz, want.Value.xz, EdgeSearchMetres)) continue;
@@ -115,6 +117,40 @@ namespace WorldEngine.Mod.Bridge
                 }
             }
             return false;
+        }
+
+        private const float EdgeCellMetres = 64f;
+
+        private static long EdgeCell(float2 p) => EdgeCell((int)math.floor(p.x / EdgeCellMetres), (int)math.floor(p.y / EdgeCellMetres));
+
+        private static long EdgeCell(int x, int z) => ((long)x << 32) ^ (uint)z;
+
+        /// <summary>
+        /// The edges by the 64 m cells their control points' box (grown by the radius) reaches, in
+        /// the order of the array: the cell of a point holds every edge whose box contains the point,
+        /// so a search of that cell finds what a search of all edges finds, in the same order.
+        /// Searching all edges for every join took 204 s of the 467 s of Budapest's first path pass
+        /// (99,000 road edges, 2026-11-30).
+        /// </summary>
+        private static Dictionary<long, List<int>> EdgeCells(NativeArray<Curve> curves, float radius)
+        {
+            var cells = new Dictionary<long, List<int>>();
+            for (int i = 0; i < curves.Length; i++)
+            {
+                Bezier4x2 xz = curves[i].m_Bezier.xz;
+                float2 min = math.min(math.min(xz.a, xz.b), math.min(xz.c, xz.d)) - radius, max = math.max(math.max(xz.a, xz.b), math.max(xz.c, xz.d)) + radius;
+                if (!math.all(math.isfinite(min)) || !math.all(math.isfinite(max))) continue;
+                int x0 = (int)math.floor(min.x / EdgeCellMetres), x1 = (int)math.floor(max.x / EdgeCellMetres);
+                int z0 = (int)math.floor(min.y / EdgeCellMetres), z1 = (int)math.floor(max.y / EdgeCellMetres);
+                for (int x = x0; x <= x1; x++)
+                    for (int z = z0; z <= z1; z++)
+                    {
+                        long key = EdgeCell(x, z);
+                        if (!cells.TryGetValue(key, out List<int>? list)) cells.Add(key, list = new List<int>());
+                        list.Add(i);
+                    }
+            }
+            return cells;
         }
 
         private static bool NearBounds(Bezier4x2 curve, float2 p, float radius)

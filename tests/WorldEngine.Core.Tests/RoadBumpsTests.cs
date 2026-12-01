@@ -18,7 +18,9 @@ namespace WorldEngine.Core.Tests
             ["chongqing"] = (637, 1250, 105, 83),
             ["davis"] = (1, 8, 0, 0),
             ["amsterdam"] = (143, 248, 10, 12),
-            ["monaco"] = (598, 917, 10, 13)
+            // 598 -> 600 reversals (2026-11-30): banks at the sea now rise from the waterline by distance
+            // (SeaShaping.CliffRamp), which moves the ground under a few shore roads. Humps and highways unchanged.
+            ["monaco"] = (600, 917, 10, 13)
         };
 
         private static readonly Dictionary<string, (int Wet, int HighwayWet)> WetLimits = new()

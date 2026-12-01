@@ -25,6 +25,8 @@ namespace WorldEngine.Core.Tests
             }
             if (args.Length > 0 && args[0] == "road-builder")
                 return await RoadBuilderRecipeTests.RunCommand(args.Skip(1).ToArray());
+            if (args.Length > 0 && args[0] == "contacts")
+                return await SurfaceContactsReplay.Run(args.Skip(1).ToArray());
             if (args.Length > 0 && args[0] == "census-summary")
             {
                 if (args.Length == 2) return CensusSummary.Run(args[1]);
@@ -156,6 +158,9 @@ namespace WorldEngine.Core.Tests
             if (args.Length >= 3 && args[0] == "water-roads")
                 // Diagnostic (ticket-116): Honolulu at 14336 m from a download cache, ground roads in planned water.
                 return await WaterRoadsDiagnostics.Run(args[1], args[2], args.Length > 3 ? args[3] : null);
+            if (args.Length == 4 && args[0] == "plan-cache")
+                // Diagnostic: a place the game generated, planned again from the mod's download cache, with timing lines.
+                return await PlanDump.RunCache(args[1], args[2], args[3]);
             if (args.Length == 3 && args[0] == "plan-dump")
                 // Diagnostic: every road piece and report entry of a recorded place at Everything.
                 return await PlanDump.Run(args[1], args[2]);
@@ -224,9 +229,9 @@ namespace WorldEngine.Core.Tests
                 try { await CoastlineTests.Run(); return PlaceSuites.Report() ? 0 : 1; }
                 catch (Exception ex) { Console.Error.WriteLine("WorldEngine.Core coastline tests: FAIL"); Console.Error.WriteLine(ex); return 1; }
             }
-            if (args.Length == 3 && args[0] == "coast-pictures")
-                // Pictures of a recorded place's planned coast against the mapped one (ticket #109).
-                return await CoastlineTests.Pictures(args[1], args[2]);
+            if ((args.Length == 3 || args.Length == 5) && args[0] == "coast-pictures")
+                // Pictures of a recorded place's planned coast against the mapped one (ticket #109); optionally centred on a latitude and longitude.
+                return await CoastlineTests.Pictures(args[1], args[2], args.Length == 5 ? args[3] : null, args.Length == 5 ? args[4] : null);
             if (args.Length >= 2 && args.Length <= 3 && args[0] == "fingerprint")
                 // A hash of each Layer's plan and report for a recorded place at "Everything" (ticket #89):
                 // a change that only makes planning faster must not change any of them.

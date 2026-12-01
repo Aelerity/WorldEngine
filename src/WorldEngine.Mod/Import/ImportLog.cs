@@ -21,6 +21,8 @@ namespace WorldEngine.Mod.Import
 
         private static readonly string ProgressPath = Path.Combine(Application.persistentDataPath, "WorldEngine", "import-progress.log");
         private static bool _fileFailed;
+        private const int MaximumRefusals = 1000;
+        private static int _fileRefusals;
 
         /// <summary>The progress file, which Report a problem reads (ticket #87).</summary>
         public static string ProgressFile => ProgressPath;
@@ -51,6 +53,9 @@ namespace WorldEngine.Mod.Import
             }
             catch (Exception ex)
             {
+                // Another program reading the file can refuse one write; the next line is tried again.
+                // Only a file that keeps failing is given up, so the warning is not repeated every line.
+                if (ex is IOException && ++_fileRefusals <= MaximumRefusals) return;
                 _fileFailed = true;
                 Mod.Log.Warn("WorldEngine could not write " + ProgressPath + ": " + ex.Message);
             }

@@ -227,13 +227,16 @@ namespace WorldEngine.Core.Panel
             view.MiniBar = new PanelControl("miniBar", PanelTexts.MiniBarLine(number, count, input.Step, left), true);
         }
 
+        /// <summary>The work guessed from the place check of the place shown, at the Scale shown; null before the check has finished.</summary>
+        public static WorkUnits? GuessedWork(PanelInput input) => WorkUnits.FromCheck(CurrentCheck(input), input.ScalePercent, input.MapSizeMetres);
+
         /// <summary>
         /// Ticket #93: the seconds an Import of the Layers, Scale and Road Detail shown would take on
         /// this machine, from the place check of the place shown; null before it has finished.
         /// </summary>
         public static double? EstimateSeconds(PanelInput input)
         {
-            WorkUnits? work = WorkUnits.FromCheck(CurrentCheck(input), input.ScalePercent, input.MapSizeMetres);
+            WorkUnits? work = GuessedWork(input);
             return work == null ? (double?)null : TimeEstimate.Seconds(ImportSteps.For(input.Layers, input.RecheckBuiltRoads), work, input.Rates);
         }
 

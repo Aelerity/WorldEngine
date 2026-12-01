@@ -63,11 +63,11 @@ Source code: https://github.com/Aelerity/WorldEngine</LongDescription>
   <Screenshot Value='' />
   <Tag Value='' />
   <ForumLink Value='' />
-  <ModVersion Value='0.9.0-beta.1' />
+  <ModVersion Value='0.9.0-beta.2' />
   <GameVersion Value='1.6.4f1' />
   <Dependency Id='' />
   <RequiredDLC Value='' />
-  <ChangeLog Value='First public beta. Generate a real place on a new empty map from a place name or coordinates, with a simple first screen, progress and time left, a summary at the end and a Report a problem button. See CHANGELOG.md and KNOWN_ISSUES.md.' />
+  <ChangeLog Value='Cliff shores meet the water as a smooth line. Imports run faster: frames are not held back, and joins to roads already built are found much quicker. Time left follows the pace of the current step. See CHANGELOG.md.' />
   <ExternalLink Type='github' Url='https://github.com/Aelerity/WorldEngine' />
-  <AccessLevel Value='Private' />
+  <AccessLevel Value='Public' />
 </Publish>

@@ -155,6 +155,9 @@ namespace WorldEngine.Mod.Bridge
         private string? _passName;
         private int _passFirstFrame, _passFirstPreview;
         private float _passBegan;
+        // Time inside this system's own update, to tell the mod's code from the game's frames in the log.
+        private readonly System.Diagnostics.Stopwatch _own = new System.Diagnostics.Stopwatch();
+        private double _passOwnFrom;
         private int _passRefusalsFrom, _passBuilt, _passForced;
         // Reasons of errors no road of the batch explained, from the last ErrorsInBatch.
         private readonly SortedSet<string> _unexplainedReasons = new SortedSet<string>(StringComparer.Ordinal);
@@ -223,6 +226,34 @@ namespace WorldEngine.Mod.Bridge
         public override string toolID => "WorldEngine.RoadSubmission";
 
         public bool IsBusy => _stage != Stage.Idle;
+
+        // For the time left (Core SubmissionShare): the phases handed over in full, the pieces the
+        // current phase's first pass left over (-1 during it), and the highest share reported.
+        private readonly List<SubmissionShare.Phase> _sharePhases = new List<SubmissionShare.Phase>();
+        private int _shareLeftovers = -1;
+        private double _shareHigh;
+
+        /// <summary>The share of this Layer's work done, 0 to 1, never falling (Core SubmissionShare).</summary>
+        public double Share
+        {
+            get
+            {
+                if (!IsBusy) return _shareHigh;
+                SubmissionShare.Phase current;
+                if (_shareLeftovers < 0) current = SubmissionShare.Phase.InFirstPass(_plan.Count, Math.Min(_cursor, _plan.Count), _setAside.Count);
+                else
+                {
+                    double within = _unchanged != null ? (_shareLeftovers > 0 ? Math.Min(1d, (double)_unchanged.Tried / _shareLeftovers) : 1d)
+                        : _retrying && _queue.Count > 0 ? (double)_cursor / _queue.Count : 0.5;
+                    current = SubmissionShare.Phase.AfterFirstPass(_plan.Count, _shareLeftovers, _passName ?? string.Empty, within);
+                }
+                var begun = _sharePhases.Concat(new[] { current }).ToList();
+                double leftover = SubmissionShare.LeftoverShare(begun);
+                double share = SubmissionShare.Of(begun.Concat(_phases.Select(p => SubmissionShare.Phase.Waiting(p.Pieces.Count, leftover))),
+                    SubmissionShare.LeftoverCost(_what));
+                return _shareHigh = Math.Max(_shareHigh, share);
+            }
+        }
 
         /// <summary>The roads the game refused so far, with its reasons.</summary>
         public IReadOnlyList<RoadRefusal> Refusals => _refusals;
@@ -371,6 +402,8 @@ namespace WorldEngine.Mod.Bridge
             _phase = null;
             _cullPatchActive = cullPatchActive;
             _batchSize = SubmissionBatches.Size(cullPatchActive);
+            // A size tried on this machine (Import.ImportExperiments); the road-cull guard below still applies.
+            if (Import.ImportExperiments.BatchSize > 0) _batchSize = Import.ImportExperiments.BatchSize;
             _plan = ground;
             _queue = Batched(ground);
             if (ground.Count == 0 && _phases.Count > 0) { _phase = _phases[0].Name; _plan = _phases[0].Pieces; _queue = _plan; _phases.RemoveAt(0); }
@@ -400,6 +433,7 @@ namespace WorldEngine.Mod.Bridge
             _retryErrorsBySite.Clear();
             _unchanged = null;
             _unchangedDone = false;
+            _sharePhases.Clear(); _shareLeftovers = -1; _shareHigh = 0d;
             _recoveryCandidates = null;
             _forcePreview.Clear();
             _independentBatches = ground.Count > 0;
@@ -449,6 +483,7 @@ namespace WorldEngine.Mod.Bridge
             if (_stage == Stage.Idle) return inputDeps;
             if (m_ToolSystem.activeTool != this) m_ToolSystem.activeTool = this;
             _layerFrames++;
+            _own.Start();
             try
             {
                 // The frame protocol (ticket #83, Core ToolOutputGuard; Game.dll 1.6.4f1): this OnUpdate runs in
@@ -507,6 +542,7 @@ namespace WorldEngine.Mod.Bridge
                     Finish();
                 }
             }
+            finally { _own.Stop(); }
             return inputDeps;
         }
 
@@ -1040,10 +1076,13 @@ namespace WorldEngine.Mod.Bridge
 
         private void BeginPass(string name)
         {
+            // The first pass over: what it set aside is the phase's left over work, for the time left.
+            if (!name.EndsWith("first pass", StringComparison.Ordinal) && _shareLeftovers < 0) _shareLeftovers = _setAside.Count;
             _passName = name;
             _passFirstFrame = _layerFrames;
             _passFirstPreview = _previews;
             _passBegan = UnityEngine.Time.realtimeSinceStartup;
+            _passOwnFrom = _own.Elapsed.TotalSeconds;
             _passRefusalsFrom = _refusals.Count;
             _passBuilt = 0; _passForced = 0;
             Import.ImportLog.Write(_what + " " + name + ": placement errors off: " + (_errors.IsOff ? _errors.Names : "none")
@@ -1058,7 +1097,7 @@ namespace WorldEngine.Mod.Bridge
             if (_passName == null) return;
             string name = _passName;
             _passName = null;
-            Import.ImportLog.Write(FormattableString.Invariant($"{_what} {name} timing: {_layerFrames - _passFirstFrame} frames, {_previews - _passFirstPreview} previews, {UnityEngine.Time.realtimeSinceStartup - _passBegan:0.00} s"));
+            Import.ImportLog.Write(FormattableString.Invariant($"{_what} {name} timing: {_layerFrames - _passFirstFrame} frames, {_previews - _passFirstPreview} previews, {UnityEngine.Time.realtimeSinceStartup - _passBegan:0.00} s, of them {_own.Elapsed.TotalSeconds - _passOwnFrom:0.00} s in this system's own code"));
             if (_unchanged != null)
             {
                 string budget = _unchanged.BudgetExpired(UnchangedElapsed) ? "; phase budget reached" : string.Empty;
@@ -1148,6 +1187,8 @@ namespace WorldEngine.Mod.Bridge
             _clearanceErrors.Restore();
             _errors.SwitchOff();
             _waterPass = false;
+            _sharePhases.Add(SubmissionShare.Phase.Done(_plan.Count, Math.Max(_shareLeftovers, 0)));
+            _shareLeftovers = -1;
             (string name, IReadOnlyList<RoadSubmission> pieces) = _phases[0];
             _phases.RemoveAt(0);
             Import.ImportLog.Write(_what + ": " + (_phase ?? "ground roads") + " done (" + Progress + "); handing over " + pieces.Count + " " + (name == "bridges" ? "bridge" : "tunnel") + " piece(s)");
@@ -1547,10 +1588,12 @@ namespace WorldEngine.Mod.Bridge
             using (NativeArray<Entity> edges = _roadEdges.ToEntityArray(Allocator.Temp))
             using (NativeArray<Curve> curves = _roadEdges.ToComponentDataArray<Curve>(Allocator.Temp))
             {
+                Dictionary<long, List<int>> cells = EdgeCells(curves, EdgeSearchMetres);
                 foreach (string id in wanted)
                 {
                     float2 p = Xz(_attachments![id].Position);
-                    for (int i = 0; i < edges.Length; i++)
+                    if (!cells.TryGetValue(EdgeCell(p), out List<int>? near)) { _joinsWithoutRoad++; continue; }
+                    foreach (int i in near)
                     {
                         Bezier4x2 xz = curves[i].m_Bezier.xz;
                         // The curve lies inside its control points' box.

@@ -94,6 +94,7 @@ namespace WorldEngine.Mod.Import
             }
 
             ShowProgress(_roads.Progress);
+            ShowStepShare(_roads.Share);
             if (_roads.IsBusy) return false;
             _roadWarnings = _roads.TakeRoadWarningSnapshot();
             _roadWarningFrames = 0;

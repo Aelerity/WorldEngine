@@ -76,6 +76,7 @@ namespace WorldEngine.Mod.Import
             }
 
             ShowProgress(PanelTexts.RailProgress(_roads.Progress));
+            ShowStepShare(_roads.Share);
             if (_roads.IsBusy) return false;
             _report = _report!.WithRoadsRefused(tracks, _roads.Refusals, _roads.Forced, Layer.Rail);
             ImportLog.Write("rail: " + RoadsReport.NotBuilt(_roads.Refusals).Count + " planned track pieces not built at all, " + _roads.Forced.Count + " parts forced, "

@@ -221,7 +221,7 @@ namespace WorldEngine.Mod.Bridge
             EndPass();
             if (_unchanged == null)
             {
-                _unchanged = new UnchangedRoadRetries(OrderedSetAside());
+                _unchanged = new UnchangedRoadRetries(OrderedSetAside(), Import.ImportExperiments.UnchangedAlone, Import.ImportExperiments.UnchangedNear);
                 _unchangedPhaseBegan = UnityEngine.Time.realtimeSinceStartup;
             }
             var next = _unchanged.Next(UnchangedElapsed);

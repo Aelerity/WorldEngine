@@ -74,6 +74,7 @@ namespace WorldEngine.Mod.Import
             }
 
             ShowProgress(_paths.Progress);
+            ShowStepShare(_paths.Share);
             if (_paths.IsBusy) return false;
             _report = _report!.WithRoadsRefused(network, _paths.Refusals, _paths.Forced, Layer.Paths);
             ImportLog.Write("paths: " + RoadsReport.NotBuilt(_paths.Refusals).Count + " planned pieces not built at all, " + _paths.Forced.Count + " parts forced, "

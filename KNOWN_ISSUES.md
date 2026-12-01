@@ -1,6 +1,6 @@
 # Known issues
 
-These are the limits of World Engine 0.9.0-beta.1 that you will meet. The
+These are the limits of World Engine 0.9.0-beta.2 that you will meet. The
 numbers come from measured runs on the places named; other places will differ,
 and none of them is a promise.
 

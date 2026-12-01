@@ -36,7 +36,7 @@ namespace WorldEngine.Core.Tests
             OnlyStepsThatRanAreLearnt();
             EstimateFromThePlan();
             EstimateFromThePlaceCheck();
-            WorkingOutThePlan();
+            SubmissionShares(); WorkingOutThePlan();
             TimeLeftDuringTheRun();
             CorrectedAsStepsFinish();
             StepTimesAreMeasured();
@@ -120,11 +120,40 @@ namespace WorldEngine.Core.Tests
             Check(Math.Abs(work.Trees - 205521) < 1, "check: trees by the real-world area, 1000 per square km");
         }
 
+        /// <summary>The share a step that hands pieces to the game reports: work, not pieces, since a piece left over costs many of the first pass.</summary>
+        private static void SubmissionShares()
+        {
+            // Hong Kong's ground roads (2026-11-30): 18324 pieces, 935 left over after a first pass of 37 s; the rest took about 420 s.
+            double afterFirstPass = SubmissionShare.Of(new[] { SubmissionShare.Phase.AfterFirstPass(18324, 935, "ground unchanged retry 1", 0) }, 100);
+            Check(Math.Abs(afterFirstPass - 18324d / (18324 + 93500)) < 1e-9, "share: the first pass done is a sixth of the work, not all of it: " + afterFirstPass.ToString("0.000"));
+            double halfSecond = SubmissionShare.Of(new[] { SubmissionShare.Phase.AfterFirstPass(18324, 935, "ground second pass", 0.5) }, 100);
+            Check(Math.Abs(halfSecond - (18324 + 93500 * 0.7) / (18324 + 93500)) < 1e-9, "share: half way through the second pass");
+            Check(SubmissionShare.Of(new[] { SubmissionShare.Phase.Done(1000, 50) }, 100) == 1d, "share: a phase handed over in full is done");
+            // In the first pass the left over pieces are those set aside so far, scaled to the phase.
+            SubmissionShare.Phase first = SubmissionShare.Phase.InFirstPass(1000, 500, 20);
+            Check(first.Leftovers == 40, "share: 20 set aside in the first half means 40 expected");
+            Check(SubmissionShare.Phase.InFirstPass(1000, 0, 0).Leftovers == 50, "share: before any piece, a twentieth is expected left over");
+            double waiting = SubmissionShare.Of(new[] { SubmissionShare.Phase.Done(1000, 0), SubmissionShare.Phase.Waiting(1000, 0.05) }, 100);
+            Check(Math.Abs(waiting - 1000d / (1000 + 1000 + 5000)) < 1e-9, "share: a phase still waiting counts with its expected left over pieces");
+            Check(SubmissionShare.LeftoverShare(new[] { SubmissionShare.Phase.Done(1000, 200) }) == 0.2
+                && SubmissionShare.LeftoverShare(new SubmissionShare.Phase[0]) == SubmissionShare.ExpectedLeftovers, "share: waiting phases take the share left over so far");
+            double[] order = { SubmissionShare.LeftoverProgressOf("ground unchanged retry 1", 1), SubmissionShare.LeftoverProgressOf("ground alternatives 2", 0),
+                SubmissionShare.LeftoverProgressOf("ground recovery", 0.5), SubmissionShare.LeftoverProgressOf("bridges second pass", 0), SubmissionShare.LeftoverProgressOf("bridges second pass", 1),
+                SubmissionShare.LeftoverProgressOf("bridges water pass", 1) };
+            Check(order.Zip(order.Skip(1), (a, b) => a <= b).All(x => x) && order[5] == 1d, "share: the passes over the left over pieces follow one another up to done");
+            Check(SubmissionShare.LeftoverCost("roads") == 100 && SubmissionShare.LeftoverCost("paths") == 25, "share: a left over road costs 100 pieces, a path or track 25");
+        }
         /// <summary>No number while the plan is worked out, or without a plan.</summary>
         private static void WorkingOutThePlan()
         {
-            Check(TimeEstimate.Left(Every, ImportStep.Planning, 0, TimeSpan.FromSeconds(30), SanFrancisco, ImportRates.Defaults, new StepTimes()) == null,
-                "left: no number while planning");
+            // While planning, the work is the guess from the place check: a rough number, planning's rest and every step after it.
+            var planning = new StepTimes(); planning.Observe(ImportStep.Planning, TimeSpan.Zero);
+            double all = TimeEstimate.Seconds(Every, SanFrancisco, ImportRates.Defaults);
+            double early = TimeEstimate.Left(Every, ImportStep.Planning, 0, TimeSpan.FromSeconds(30), SanFrancisco, ImportRates.Defaults, planning)!.Value;
+            Check(Math.Abs(early - (all - 30)) < 0.5, "left: while planning, the whole estimate less the time so far: " + early.ToString("0"));
+            double planningSeconds = ImportRates.Defaults.Seconds(ImportStep.Planning, SanFrancisco);
+            double slowPlan = TimeEstimate.Left(Every, ImportStep.Planning, 0, TimeSpan.FromSeconds(900), SanFrancisco, ImportRates.Defaults, planning)!.Value;
+            Check(Math.Abs(slowPlan - (90 + all - planningSeconds)) < 0.5, "left: slow planning leaves a tenth of its time so far and does not slow the map steps: " + slowPlan.ToString("0"));
             Check(TimeEstimate.Left(Every, ImportStep.Roads, 0, TimeSpan.FromSeconds(30), null, ImportRates.Defaults, new StepTimes()) == null,
                 "left: no number without a plan");
             Check(PanelTexts.TimeLeftLine(null) == "Time left: working out the plan", "left: the line without a number");
@@ -148,7 +177,21 @@ namespace WorldEngine.Core.Tests
             double later = TimeEstimate.Left(Every, ImportStep.Roads, 0, TimeSpan.FromSeconds(544.5), SanFrancisco, ImportRates.Defaults, times)!.Value;
             Check(Math.Abs(atStart - later - 300) < 0.5, "left: five minutes into Roads, five minutes less");
             double overrun = TimeEstimate.Left(Every, ImportStep.Roads, 0, TimeSpan.FromSeconds(2000), SanFrancisco, ImportRates.Defaults, times)!.Value;
-            Check(Math.Abs(overrun - (whole - 782.075)) < 0.5, "left: a step past its estimate leaves the later steps");
+            // Past its estimate with no share reported: a tenth of the time so far again, and the later steps slower by how far it overran.
+            double roadsEstimate = ImportRates.Defaults.Seconds(ImportStep.Roads, SanFrancisco), inRoads = 2000 - 244.5, restOfRoads = inRoads / 10;
+            double slower = (0.5 + inRoads + restOfRoads + 60) / (0.5 + roadsEstimate + 60);
+            Check(Math.Abs(overrun - (restOfRoads + (whole - roadsEstimate) * slower)) < 0.5, "left: a step past its estimate is still going and slows the steps after it: " + overrun.ToString("0"));
+            Check(overrun > whole - roadsEstimate, "left: a step past its estimate raises the time left");
+
+            // A step that reports its share: its own pace once a quarter is done, blended with the estimate before.
+            Check(TimeEstimate.RestOfStep(100, 400, 0.5) == 400, "rest: half done in 400 s leaves 400 s, whatever the estimate");
+            Check(TimeEstimate.RestOfStep(100, 400, 0.25) == 1200, "rest: a quarter done in 400 s leaves 1200 s");
+            Check(Math.Abs(TimeEstimate.RestOfStep(100, 100, 0.05) - (0.2 * 1900 + 0.8 * 95)) < 1e-9, "rest: at a twentieth done the pace counts a fifth, the estimate the rest");
+            Check(TimeEstimate.RestOfStep(100, 2, 0.5) == 50, "rest: in the first seconds the estimate alone");
+            Check(TimeEstimate.RestOfStep(100, 30, 0) == 70 && TimeEstimate.RestOfStep(100, 500, 0) == 50, "rest: without a share the estimate less the time so far, then a tenth of the time so far");
+            double pacedRoads = TimeEstimate.Left(Every, ImportStep.Roads, 0.5, TimeSpan.FromSeconds(244.5 + 1600), SanFrancisco, ImportRates.Defaults, times)!.Value;
+            double pacedSlower = (0.5 + 3200 + 60) / (0.5 + roadsEstimate + 60);
+            Check(Math.Abs(pacedRoads - (1600 + (whole - roadsEstimate) * pacedSlower)) < 0.5, "left: Roads half done after 1600 s leaves 1600 s and slower steps after it: " + pacedRoads.ToString("0"));
 
             StepTimes trees = TimesUpTo((ImportStep.Trees, 1000));
             double half = TimeEstimate.Left(Every, ImportStep.Trees, 0.5, TimeSpan.FromSeconds(1000), Yosemite, ImportRates.Defaults, trees)!.Value;
@@ -219,11 +262,29 @@ namespace WorldEngine.Core.Tests
             ImportRates few = ImportRates.Defaults.Learn(new Dictionary<ImportStep, double> { [ImportStep.Roads] = 100, [ImportStep.Trees] = 30 }, new WorkUnits(100, 0, 0, 1000));
             Check(few[ImportStep.Roads].SecondsPerUnit == 0.025 && few[ImportStep.Trees].SecondsPerUnit == 0.000025, "blend: too few pieces to measure a rate");
             ImportRates climate = ImportRates.Defaults.Learn(new Dictionary<ImportStep, double> { [ImportStep.Climate] = 2 }, Yosemite);
-            Check(Math.Abs(climate[ImportStep.Climate].FixedSeconds - 1.1) < 1e-9, "blend: a fixed step learns its fixed part, within three times: " + climate[ImportStep.Climate].FixedSeconds);
+            Check(Math.Abs(climate.For(ImportRates.MapSize.Small, ImportStep.Climate).FixedSeconds - 1.1) < 1e-9, "blend: a fixed step learns its fixed part, within three times: " + climate.For(ImportRates.MapSize.Small, ImportStep.Climate).FixedSeconds);
+            Check(climate[ImportStep.Climate].FixedSeconds == 0.5, "sizes: a small map's Import does not teach the city rates");
             // Yosemite's measured steps on the defaults: the paths took 19.9 s for 9332 units.
             ImportRates yosemite = ImportRates.Defaults.Learn(new Dictionary<ImportStep, double> { [ImportStep.Paths] = 19.9, [ImportStep.Roads] = 16.7 }, Yosemite);
-            Check(Math.Abs(yosemite[ImportStep.Paths].SecondsPerUnit - (0.6 * 19.9 / 9332 + 0.4 * 0.0022)) < 1e-9, "blend: the Yosemite paths");
+            Check(Math.Abs(yosemite.For(ImportRates.MapSize.Small, ImportStep.Paths).SecondsPerUnit - (0.6 * (19.9 - 10) / 9332 + 0.4 * 0.0012)) < 1e-9, "blend: the Yosemite paths, after the small maps' 10 s fixed part");
             Check(TimeEstimate.Seconds(Every, Yosemite, yosemite) < TimeEstimate.Seconds(Every, Yosemite, ImportRates.Defaults), "blend: a faster run lowers the next estimate");
+            // Sizes (2026-11-30): two Queenstown runs had lowered San Francisco's estimate from 23 to 15 minutes.
+            Check(TimeEstimate.Seconds(Every, SanFrancisco, yosemite) == TimeEstimate.Seconds(Every, SanFrancisco, ImportRates.Defaults), "sizes: a small map's run leaves a city's estimate alone");
+            ImportRates city = ImportRates.Defaults.Learn(new Dictionary<ImportStep, double> { [ImportStep.Roads] = 1563.15 }, SanFrancisco);
+            Check(TimeEstimate.Seconds(Every, Yosemite, city) == TimeEstimate.Seconds(Every, Yosemite, ImportRates.Defaults), "sizes: a city's run leaves a small map's estimate alone");
+            var queenstown = new WorkUnits(6855, 6943, 0, 1075739);
+            double q = TimeEstimate.Seconds(Every, queenstown, ImportRates.Defaults);
+            Check(q > 200 && q < 280, "sizes: Queenstown estimated " + q.ToString("0") + " s against 242 s");
+            var paris = new WorkUnits(45800, 43000, 5460, 300000);
+            double large = TimeEstimate.Seconds(Every, paris, ImportRates.Defaults);
+            Check(large > 3400 && large < 4800, "sizes: Paris estimated " + large.ToString("0") + " s against 4192 s");
+            Check(ImportRates.SizeOf(queenstown) == ImportRates.MapSize.Small && ImportRates.SizeOf(SanFrancisco) == ImportRates.MapSize.City && ImportRates.SizeOf(paris) == ImportRates.MapSize.Large, "sizes: each run teaches its own size");
+            var between = new WorkUnits(40000, 0, 0, 0);
+            double roadsBetween = ImportRates.Defaults.Seconds(ImportStep.Roads, between);
+            Check(Math.Abs(roadsBetween - (0.5 * (1 + 0.025 * 40000) + 0.5 * (1 + 0.0277 * 40000))) < 1e-6, "sizes: between two sizes, between their rates: " + roadsBetween);
+            ImportRates stored = ImportRates.Parse(yosemite.ToText());
+            Check(stored.ToText() == yosemite.ToText() && stored.ToText().Contains("\nSmall:Paths\t10\t")
+                && stored.For(ImportRates.MapSize.Small, ImportStep.Paths).SecondsPerUnit == yosemite.For(ImportRates.MapSize.Small, ImportStep.Paths).SecondsPerUnit, "sizes: a size's learnt rates are kept in the file");
         }
 
         private static void Wording()

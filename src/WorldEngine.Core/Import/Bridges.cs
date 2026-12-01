@@ -320,6 +320,8 @@ namespace WorldEngine.Core.Import
             }
             public List<(Item? Beneath, int Sample, RoadPoint At, double BeneathHeight)> Crossings { get { Touch(); return _crossings; } }
             public List<(Item Other, double OtherT, RoadPoint At, double Sine)>?[]? CrossingGeometry { get; set; }
+            /// <summary>The pieces whose course crosses this one's, found once (<see cref="Work.Beneath"/>).</summary>
+            public Item[]? Crossers { get; set; }
             /// <summary>The bridge run it belongs to (a ramp piece too), or -1.</summary>
             public int Run { get => _run; set { Touch(); _run = value; } }
             public bool Ramp { get => _ramp; set { Touch(); _ramp = value; } }
@@ -1546,15 +1548,27 @@ namespace WorldEngine.Core.Import
             // Whether a raised piece outside the run passes over the item.
             private bool Beneath(Item item, HashSet<Item> members)
             {
+                // Which pieces cross the item's course is geometry alone (the sampled curves and the
+                // grid stay fixed, as for CrossingGeometry), so they are found once a piece; only
+                // whether one of them is raised, planned and outside the run changes between calls.
+                // (Hong Kong, 2026-11-30: this test was a fifth of the whole planning time.)
+                foreach (Item q in item.Crossers ??= CrossersOf(item))
+                    if (!q.Removed && !members.Contains(q) && (q.SourceLevel > 0 || q.Run >= 0)) return true;
+                return false;
+            }
+
+            private Item[] CrossersOf(Item item)
+            {
+                var found = new List<Item>();
+                var seen = new HashSet<Item>();
                 for (int k = 0; k + 1 < item.Points.Length; k++)
                 {
                     RoadPoint p = item.Points[k], p1 = item.Points[k + 1];
                     if (!TrySegments((Cell(p.X), Cell(p.Z)), out var list)) continue;
                     foreach ((Item q, int seg) in list)
-                        if (q != item && !q.Removed && !members.Contains(q) && (q.SourceLevel > 0 || q.Run >= 0)
-                            && Crossing(p, p1, q.Points[seg], q.Points[seg + 1], out _, out _)) return true;
+                        if (q != item && !seen.Contains(q) && Crossing(p, p1, q.Points[seg], q.Points[seg + 1], out _, out _)) { seen.Add(q); found.Add(q); }
                 }
-                return false;
+                return found.ToArray();
             }
 
             /// <summary>
@@ -2197,6 +2211,10 @@ namespace WorldEngine.Core.Import
                     double[] r = required(i);
                     bool aFixed = abutments.Contains(i.StartId), bFixed = abutments.Contains(i.EndId);
                     double ba = baseHeight[i.StartId], bb = baseHeight[i.EndId];
+                    // The piece's two bounds are kept here and written once after its samples: the
+                    // largest is the same in any order, and a lookup by node id a sample was most of this loop's time.
+                    double atStart = lower[i.StartId], atEnd = i.EndId == i.StartId ? atStart : lower[i.EndId];
+                    bool loop = i.EndId == i.StartId;
                     for (int k = 0; k < r.Length; k++)
                     {
                         if (double.IsNegativeInfinity(r[k])) continue;
@@ -2208,19 +2226,21 @@ namespace WorldEngine.Core.Import
                         if (aFixed)
                         {
                             if (t < 1e-6) Violate(i.StartId, extra);
-                            else lower[i.EndId] = Math.Max(lower[i.EndId], extra / t);
+                            else atEnd = Math.Max(atEnd, extra / t);
                         }
                         else if (bFixed)
                         {
                             if (1 - t < 1e-6) Violate(i.EndId, extra);
-                            else lower[i.StartId] = Math.Max(lower[i.StartId], extra / (1 - t));
+                            else atStart = Math.Max(atStart, extra / (1 - t));
                         }
                         else
                         {
-                            lower[i.StartId] = Math.Max(lower[i.StartId], extra);
-                            lower[i.EndId] = Math.Max(lower[i.EndId], extra);
+                            atStart = Math.Max(atStart, extra);
+                            atEnd = Math.Max(atEnd, extra);
                         }
                     }
+                    if (loop) lower[i.StartId] = Math.Max(atStart, atEnd);
+                    else { lower[i.StartId] = atStart; lower[i.EndId] = atEnd; }
                 }
 
                 // Extra height falls off from each raised node by the grade per metre (largest first).

@@ -146,6 +146,19 @@ namespace WorldEngine.Core.Import
             int narrowerCarriageways = network.PreCheckCarriageways();
             (int skipped, int narrower, int tooShort) = network.PreCheck(deadEnds);
             narrower += narrowerForBends + narrowerCarriageways;
+            if (RelieveContacts)
+            {
+                (int joined, int cutBack, int minorLeftOut) = network.RelieveContacts();
+                progress?.Report("Roads: of road surfaces running into a road they do not join, joined " + joined.ToString(CultureInfo.InvariantCulture)
+                    + " loose ends to that road's junction, cut back " + cutBack.ToString(CultureInfo.InvariantCulture) + " loose ends, left out "
+                    + minorLeftOut.ToString(CultureInfo.InvariantCulture) + " service roads and short loose ends");
+            }
+            if (MergeTouching)
+            {
+                int touching = network.MergeTouchingJunctions();
+                merges += touching;
+                progress?.Report("Roads: merged " + touching.ToString(CultureInfo.InvariantCulture) + " pairs of junctions whose roads' surfaces ran into each other");
+            }
 
             network.UpdateReport(report);
             progress?.Report("Roads: clean-up merged " + merges.ToString(CultureInfo.InvariantCulture) + " junctions, absorbed "
@@ -166,6 +179,27 @@ namespace WorldEngine.Core.Import
                 TunnelCarriers = network.TunnelCarriers
             };
         }
+
+        /// <summary>
+        /// Diagnostic only (issue #81): when set, the junction merge records per piece id why a piece
+        /// shorter than its two junctions' footprint was not merged away. Null in an Import.
+        /// </summary>
+        internal static Dictionary<string, string>? MergeRefusals;
+
+        /// <summary>
+        /// Issue #81, under trial: whether <see cref="Network.MergeTouchingJunctions"/> runs. Off until
+        /// its effect is measured in the game; the contacts diagnostic switches it on.
+        /// </summary>
+        internal static bool MergeTouching;
+
+        /// <summary>Issue #81: whether <see cref="Network.RelieveContacts"/> runs (loose ends first, then minor roads).</summary>
+        internal static bool RelieveContacts
+        {
+            // Read at each clean-up: the Mod sets the variable from experiments.txt (contacts=relieve) when an Import starts.
+            get => _relieveContacts ?? Environment.GetEnvironmentVariable("WORLDENGINE_RELIEVE_CONTACTS") == "1";
+            set => _relieveContacts = value;
+        }
+        private static bool? _relieveContacts;
 
         private sealed class Piece
         {
@@ -327,8 +361,9 @@ namespace WorldEngine.Core.Import
                     Piece piece = pending.Pop();
                     if (piece.Removed || piece.StartId == piece.EndId) continue;
                     Node a = _nodes[piece.StartId], b = _nodes[piece.EndId];
-                    if (a.Degree < 3 || b.Degree < 3 || (a.OnBoundary && b.OnBoundary)) continue;
                     bool tooShort = piece.Length < Minimum(piece, Narrowest(piece));
+                    if (MergeRefusals != null) CountRefusal(piece, a, b, tooShort);
+                    if (a.Degree < 3 || b.Degree < 3 || (a.OnBoundary && b.OnBoundary)) continue;
                     if (!tooShort && !WithinFootprint(piece, a, b)) continue;
                     // Fit a short street that carries a restriction before it disappears
                     // along with the only buildable connector at its other end.
@@ -358,6 +393,26 @@ namespace WorldEngine.Core.Import
                     foreach (Piece other in keep.Pieces) pending.Push(other);
                 }
                 return merges;
+            }
+
+            // Diagnostic (issue #81): why a piece shorter than its two junctions' footprint was not merged away.
+            // Counted each time the piece is looked at, so the last look decides: see MergeRefusals.
+            private void CountRefusal(Piece piece, Node a, Node b, bool tooShort)
+            {
+                if (a.Pieces.Count == 0 || b.Pieces.Count == 0) return;
+                double footprint = a.Pieces.Max(p => p.Type.WidthMeters) / 2d + b.Pieces.Max(p => p.Type.WidthMeters) / 2d;
+                if (piece.Length >= footprint && !tooShort) { MergeRefusals!.Remove(piece.Road.PieceId); return; }
+                bool fixedA = a.Pieces.Any(p => p.Interchange), fixedB = b.Pieces.Any(p => p.Interchange);
+                string why = a.Degree < 3 || b.Degree < 3 ? "an end joins fewer than three roads"
+                    : a.OnBoundary && b.OnBoundary ? "both ends on the map edge"
+                    : !tooShort && a.Degree + b.Degree - 2 > MaximumClusterArms ? "the merged junction would have too many arms"
+                    : !tooShort && CrossesDividedRoad(piece, a, b) ? "it crosses a divided road"
+                    : (fixedA || fixedB) && !tooShort ? "an end holds a ramp, bridge or tunnel end"
+                    : !CanMergeArms(piece, a, b) ? "crowded connector or a new mainline join"
+                    : !CanMoveTogetherSeparately(piece) ? "an end would move too far, or highway rules"
+                    : LeaveOutAlongside && !tooShort && ParallelArms(piece).Any() ? "arms would leave the junction side by side"
+                    : "merged or left to a later step";
+                MergeRefusals![piece.Road.PieceId] = why;
             }
 
             /// <summary>
@@ -1271,6 +1326,165 @@ namespace WorldEngine.Core.Import
             }
 
             public List<RoadSubmission> Submissions() => _pieces.Where(p => !p.Removed).OrderBy(p => p.Order).Select(Submission).ToList();
+
+            /// <summary>Contacts at least this deep are acted on: the game refuses most of those when it re-checks a built road (issue #81).</summary>
+            internal const double DeepContactMetres = 3d;
+
+            /// <summary>
+            /// Issue #81: two roads at neighbouring junctions whose surfaces reach into each other by
+            /// <see cref="DeepContactMetres"/> or more, joined by one piece. Where the junction merge's
+            /// own rules allow it (<see cref="CanMergeEnds"/>), that piece is dropped and its two
+            /// junctions become one, as for a piece too short to build: the game refuses such a pair
+            /// when it checks either road again, and a player can then neither join nor remove them.
+            /// </summary>
+            public int MergeTouchingJunctions()
+            {
+                int merges = 0;
+                for (int round = 0; round < 6; round++)
+                {
+                    var live = _pieces.Where(p => !p.Removed).ToArray();
+                    var bySubmission = live.ToDictionary(Submission, p => p);
+                    var contacts = SurfaceContacts.Find(bySubmission.Keys.ToArray(), s => bySubmission[s].Type.WidthMeters);
+                    int before = merges;
+                    foreach (SurfaceContacts.Contact c in contacts)
+                    {
+                        if (c.DepthMetres < DeepContactMetres || !c.AtEndOfA || !c.AtEndOfB || !c.OneJunctionApart) continue;
+                        Piece a = bySubmission[c.A], b = bySubmission[c.B];
+                        if (a.Removed || b.Removed) continue;
+                        Piece? link = new[] { a.StartId, a.EndId }.Where(_nodes.ContainsKey).SelectMany(id => _nodes[id].Pieces)
+                            .FirstOrDefault(p => p != a && p != b && !p.Removed && p.StartId != p.EndId
+                                && (p.StartId == b.StartId || p.StartId == b.EndId || p.EndId == b.StartId || p.EndId == b.EndId));
+                        if (link == null || link.Interchange || _nodes[link.StartId].Degree < 3 || _nodes[link.EndId].Degree < 3) continue;
+                        if (!CanMergeEnds(link) || ParallelArms(link).Any()) continue;
+                        Node keep = MergeNodes(link, "a " + Metres(link.Length) + " piece between two junctions whose roads' surfaces ran into each other by "
+                            + Metres(c.DepthMetres) + " was merged into one junction with the roads at its ends (the game refuses such a pair when it checks them again)");
+                        if (IsHighway(link)) _builtByNeighbour.Add(link.Road.Feature);
+                        EaseBends(keep.Pieces.ToArray());
+                        merges++;
+                    }
+                    if (merges == before) break;
+                }
+                return merges;
+            }
+
+            /// <summary>
+            /// Issue #81: road surfaces that run into a road they share no junction with. The game
+            /// refuses such pieces when it checks them again, so a player can neither join nor remove
+            /// them. Two remedies, neither moving a junction:
+            /// a loose end (it joins nothing) that touches another road is joined to that road's
+            /// nearer junction when that is within the merge limit along its own street and 10 m
+            /// sideways, else cut back clear of the other road, else left out when it is a service
+            /// road; and a service road or track running <see cref="DeepContactMetres"/> or more into a
+            /// more important road is left out, with the reason in the report.
+            /// </summary>
+            public (int Joined, int CutBack, int LeftOut) RelieveContacts()
+            {
+                int joined = 0, cutBack = 0, leftOut = 0;
+                for (int round = 0; round < 6; round++)
+                {
+                    var live = _pieces.Where(p => !p.Removed).ToArray();
+                    var bySubmission = live.ToDictionary(Submission, p => p);
+                    var contacts = SurfaceContacts.Find(bySubmission.Keys.ToArray(), s => bySubmission[s].Type.WidthMeters);
+                    var touched = new HashSet<Piece>();
+                    foreach (SurfaceContacts.Contact c in contacts)
+                    {
+                        Piece a = bySubmission[c.A], b = bySubmission[c.B];
+                        if (touched.Contains(a) || touched.Contains(b)) continue;
+                        // A mapped bridge or tunnel is planned on the ground here and raised or lowered later: a road that
+                        // touches it in plan passes under or over it. Joining a loose end to its junction left a ground road
+                        // 22.8 m in the air at Monaco's La Provencale.
+                        if (Graded(a) || Graded(b)) continue;
+                        bool done = false;
+                        foreach (var (x, y, atEnd) in new[] { (a, b, c.AtEndOfA), (b, a, c.AtEndOfB) })
+                        {
+                            if (!atEnd || x.Interchange || x.StartId == x.EndId) continue;
+                            string endId = Distance(x.A, c.At) <= Distance(x.D, c.At) ? x.StartId : x.EndId;
+                            Node loose = _nodes[endId];
+                            if (loose.Degree != 1 || loose.OnBoundary) continue;
+                            string otherId = endId == x.StartId ? x.EndId : x.StartId;
+                            Node target = Distance(_nodes[y.StartId].Position, loose.Position) <= Distance(_nodes[y.EndId].Position, loose.Position) ? _nodes[y.StartId] : _nodes[y.EndId];
+                            RoadPoint leaving = Leaving(x, endId);
+                            double dx = target.Position.X - loose.Position.X, dz = target.Position.Z - loose.Position.Z;
+                            double sideways = Math.Abs(dx * leaving.Z - dz * leaving.X);
+                            if (!target.OnBoundary && !target.Pieces.Any(p => p.Interchange) && target.Id != otherId
+                                && Distance(loose.Position, target.Position) <= StreetScores.MaximumMergeMove && sideways <= StreetScores.MaximumEndMove
+                                && !target.Pieces.Any(p => p.StartId == otherId || p.EndId == otherId)
+                                && target.Degree + 1 <= MaximumClusterArms)
+                            {
+                                double moved = Distance(loose.Position, target.Position);
+                                x.MoveEnd(endId, target.Position);
+                                if (x.StartId == endId) x.StartId = target.Id; else x.EndId = target.Id;
+                                loose.Pieces.Clear();
+                                _nodes.Remove(loose.Id);
+                                target.Pieces.Add(x);
+                                Note(x, "its loose end, which ran into " + y.Road.Feature + " without joining it, was moved " + Metres(moved) + " onto that road's junction");
+                                EaseBends(new[] { x });
+                                joined++;
+                            }
+                            else
+                            {
+                                double cut = c.DepthMetres + 1d;
+                                if (x.Length - cut >= Minimum(x, x.Type))
+                                {
+                                    CutBackEnd(x, endId, cut);
+                                    loose.Position = endId == x.StartId ? x.A : x.D;
+                                    Note(x, "its loose end, which ran " + Metres(c.DepthMetres) + " into " + y.Road.Feature + " without joining it, was cut back by " + Metres(cut));
+                                    cutBack++;
+                                }
+                                else if (IsMinor(x))
+                                {
+                                    Remove(x);
+                                    Note(x, "a " + Metres(x.Length) + " loose end running " + Metres(c.DepthMetres) + " into " + y.Road.Feature + " without joining it was left out");
+                                    leftOut++;
+                                }
+                                else continue;
+                            }
+                            touched.Add(a); touched.Add(b);
+                            done = true;
+                            break;
+                        }
+                        if (done || c.DepthMetres < DeepContactMetres) continue;
+                        Piece? minor = IsMinor(a) && !IsMinor(b) ? a : IsMinor(b) && !IsMinor(a) ? b : null;
+                        if (minor == null || minor.Interchange || _nodes[minor.StartId].OnBoundary || _nodes[minor.EndId].OnBoundary) continue;
+                        Piece major = minor == a ? b : a;
+                        Remove(minor);
+                        Note(minor, "a " + Metres(minor.Length) + " piece whose surface ran " + Metres(c.DepthMetres) + " into " + major.Road.Feature
+                            + ", which it does not join, was left out (the game refuses both roads when it checks them again)");
+                        leftOut++;
+                        touched.Add(a); touched.Add(b);
+                    }
+                    if (touched.Count == 0) break;
+                }
+                return (joined, cutBack, leftOut);
+            }
+
+            private bool Graded(Piece piece) => Facts(piece) is { } f && (f.Grade || f.Level != 0);
+
+            // A service road, driveway, alley or track: the detail that gives way to a street.
+            private bool IsMinor(Piece piece) => Facts(piece) is { } f ? f.Class >= RoadClass.Service && !f.Grade : RoadTypeFamilies.Of(piece.Type) == RoadTypeFamily.Alley;
+
+            // Shortens a piece at one end by about the given length, along its own curve.
+            private static void CutBackEnd(Piece piece, string endId, double metres)
+            {
+                double t = Math.Max(0.02, Math.Min(0.9, metres / Math.Max(piece.Length, 1e-6)));
+                RoadPoint Lerp(RoadPoint p, RoadPoint q, double u) => new RoadPoint(p.X + (q.X - p.X) * u, p.Z + (q.Z - p.Z) * u);
+                if (piece.StartId == endId)
+                {
+                    // Keep the part from t to 1.
+                    RoadPoint ab = Lerp(piece.A, piece.B, t), bc = Lerp(piece.B, piece.C, t), cd = Lerp(piece.C, piece.D, t);
+                    RoadPoint abc = Lerp(ab, bc, t), bcd = Lerp(bc, cd, t);
+                    piece.A = Lerp(abc, bcd, t); piece.B = bcd; piece.C = cd;
+                }
+                else
+                {
+                    // Keep the part from 0 to 1 - t.
+                    double u = 1 - t;
+                    RoadPoint ab = Lerp(piece.A, piece.B, u), bc = Lerp(piece.B, piece.C, u), cd = Lerp(piece.C, piece.D, u);
+                    RoadPoint abc = Lerp(ab, bc, u), bcd = Lerp(bc, cd, u);
+                    piece.B = ab; piece.C = abc; piece.D = Lerp(abc, bcd, u);
+                }
+                piece.Measure();
+            }
 
             private static RoadSubmission Submission(Piece p)
             {

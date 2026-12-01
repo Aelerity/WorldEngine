@@ -688,6 +688,7 @@ namespace WorldEngine.Mod.Import
             ForgetLastImport();
             _panel.ConfirmingCancel = false;
             StartTimeEstimate();
+            StartFramePacing();
             _step = Step.Planning;
         }
 
@@ -767,6 +768,7 @@ namespace WorldEngine.Mod.Import
                 _panel.ReportFolder = File.Exists(path) ? Path.GetDirectoryName(path) ?? string.Empty : string.Empty;
             }
             else ImportLog.Write("Import end: " + progress);
+            RestoreFramePacing();
             try
             {
                 LearnRates(end);

@@ -17,6 +17,35 @@ namespace WorldEngine.Core.Tests
     /// </summary>
     internal static class PlanDump
     {
+        /// <summary>
+        /// Diagnostic: "plan-cache &lt;latitude&gt; &lt;longitude&gt; &lt;download cache folder&gt;" plans a place
+        /// the game has generated on this machine (Streets, every road Layer's inputs, 14336 m) from the
+        /// mod's download cache, prints the planner's timing lines and a fingerprint of the road plan.
+        /// For studying where planning time goes on a large city, and that a change keeps the plan.
+        /// </summary>
+        public static async Task<int> RunCache(string latitude, string longitude, string cache)
+        {
+            var request = new ImportRequest(double.Parse(latitude, CultureInfo.InvariantCulture), double.Parse(longitude, CultureInfo.InvariantCulture),
+                new[] { Layer.Terrain, Layer.Water, Layer.Roads }, 14336d)
+            {
+                RoadCatalogue = RoadsLayerTests.FixtureCatalogue(),
+                RoadRetryPause = TimeSpan.Zero,
+                Log = line => { if (line.StartsWith("plan ", StringComparison.Ordinal)) Console.WriteLine(line); }
+            };
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            ImportResult result = await ImportPlanner.PlanAsync(request, new RecordedSourceData(cache), null, CancellationToken.None);
+            RoadsPlan plan = result.Plan.Roads ?? throw new Exception("roads not planned");
+            string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+            var sb = new StringBuilder();
+            foreach (RoadSubmission s in plan.Submissions)
+                sb.Append(string.Join("|", s.PieceId, s.Level.ToString(CultureInfo.InvariantCulture), s.PrefabId, F(s.Start.X), F(s.Start.Z), F(s.End.X), F(s.End.Z),
+                    F(s.StartElevationMetres), F(s.EndElevationMetres), F(s.StartHeightMetres), F(s.EndHeightMetres))).Append('\n');
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                Console.WriteLine("planned in " + timer.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s: " + plan.Submissions.Count + " pieces; bridges "
+                    + plan.BridgesPlanned + "/" + plan.BridgesSkipped + " tunnels " + plan.TunnelsPlanned + "/" + plan.TunnelsSkipped + "; fingerprint "
+                    + BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()))).Replace("-", string.Empty).Substring(0, 16));
+            return 0;
+        }
         public static async Task<int> Run(string name, string folder)
         {
             TestPlace place = new[] { TestPlaces.Davis, TestPlaces.SanFrancisco, TestPlaces.Innsbruck, TestPlaces.Amsterdam, TestPlaces.MountHoreb, TestPlaces.Yosemite, TestPlaces.Monaco }
@@ -26,7 +55,9 @@ namespace WorldEngine.Core.Tests
             var request = new ImportRequest(place.Latitude, place.Longitude, new[] { Layer.Terrain, Layer.Water, Layer.Roads }, place.MapSizeMetres)
             {
                 RoadCatalogue = catalogue,
-                DetailLevel = DetailLevel.Everything
+                DetailLevel = DetailLevel.Everything,
+                // The planner's timing lines, for studying where planning time goes.
+                Log = line => { if (line.StartsWith("plan ", StringComparison.Ordinal)) Console.WriteLine(line); }
             };
             ImportResult result = await ImportPlanner.PlanAsync(request, recorded, null, CancellationToken.None);
             RoadsPlan plan = result.Plan.Roads ?? throw new Exception("roads not planned");

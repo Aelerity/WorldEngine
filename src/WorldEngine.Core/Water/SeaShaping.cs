@@ -116,10 +116,18 @@ namespace WorldEngine.Core.Water
                     }
                     else if (shore < float.MaxValue)
                     {
-                        // Higher land right at the shore leans back a little (by at most a few metres:
-                        // cliffs keep their height), so the sea-level line is not pulled out to the
-                        // first sea sample under a bank.
-                        h = Math.Min(h, Math.Max(WaterlineHeightMetres + shore * CliffRamp, h - CliffLowering));
+                        // Higher land at the shore rises from the waterline in proportion to its
+                        // distance from the mapped shore. A bank left at its full height next to the
+                        // sea is a wall between two height samples, and along a shore that runs
+                        // diagonally that wall follows the 3.5 m samples in steps: teeth every few
+                        // metres along every cliff (Monaco's Rocher; seen in the game 2026-11-30).
+                        // Heights by distance put every contour of the bank parallel to the shore.
+                        // The rise steepens without limit towards the end of the search distance: a
+                        // plain ramp ended there in a second wall on cliffs higher than it reaches
+                        // (Cap-d'Ail, 60 m: a stepped wall 21 m inland and Avenue Raymond Poincaré
+                        // left 15 m in the air), and land that far from the sea keeps its height.
+                        double part = shore / (ShoreSearch * pixelMetres);
+                        if (part < 1d) h = Math.Min(h, (float)(WaterlineHeightMetres + shore * CliffRamp / (1d - part)));
                     }
                     values[row * grid.Width + column] = h;
                 }
@@ -140,14 +148,19 @@ namespace WorldEngine.Core.Water
         /// </summary>
         public const float ShoreRamp = 1f;
 
-        /// <summary>Steepest rise, metres per metre, of land over the first metres from the shoreline (only within <see cref="ShoreSearch"/>).</summary>
-        public const float CliffRamp = 4f;
+        /// <summary>
+        /// Rise, metres per metre, of land right at the shoreline, steepening inland until it is
+        /// without limit at <see cref="ShoreSearch"/>: a bank of 20 m stands back 8 m, two height
+        /// samples, which is what lets the game draw its face without steps; a quay of 3 m loses
+        /// its first metre and a half.
+        /// </summary>
+        public const float CliffRamp = 1.5f;
 
-        /// <summary>The most land at the shore is lowered by <see cref="CliffRamp"/>, in metres.</summary>
-        public const float CliffLowering = 1.5f;
-
-        /// <summary>How far, in fine pixels, the shoreline is looked for around a sample.</summary>
-        private const int ShoreSearch = 3;
+        /// <summary>
+        /// How far, in fine pixels, the shoreline is looked for around a sample: 21 m at the 1.75 m
+        /// pixels of the coast mask. Land farther from the sea is not touched.
+        /// </summary>
+        private const int ShoreSearch = 12;
 
         /// <summary>
         /// The sea at the fine mask's resolution: the mapped water polygons in sea cells, and in dry
@@ -230,15 +243,60 @@ namespace WorldEngine.Core.Water
             int size = fine.Resolution;
             int pu = Math.Min(size - 1, (int)Math.Floor(u)), pv = Math.Min(size - 1, (int)Math.Floor(v));
             double best = double.PositiveInfinity;
+            int bestX = 0, bestY = 0;
             for (int y = Math.Max(0, pv - ShoreSearch); y <= Math.Min(size - 1, pv + ShoreSearch); y++)
                 for (int x = Math.Max(0, pu - ShoreSearch); x <= Math.Min(size - 1, pu + ShoreSearch); x++)
                 {
                     if (fine[y, x] == isSea) continue;
                     double ex = Math.Max(0d, Math.Max(x - u, u - (x + 1))), ey = Math.Max(0d, Math.Max(y - v, v - (y + 1)));
                     double d = Math.Sqrt(ex * ex + ey * ey);
-                    if (d < best) best = d;
+                    if (d < best) { best = d; bestX = x; bestY = y; }
                 }
-            return best <= ShoreSearch ? best : double.PositiveInfinity;
+            if (!(best <= ShoreSearch)) return double.PositiveInfinity;
+            return Math.Max(0d, AlongFittedShore(fine, u, v, isSea, bestX, bestY, best));
+        }
+
+        /// <summary>How far around the nearest shore pixel, in pixels, the shore's line is fitted.</summary>
+        private const int FitReach = 3;
+
+        /// <summary>The fitted distance may differ from the distance to the nearest pixel by at most this, in pixels: corners and thin piers keep their shape.</summary>
+        private const double FitTolerance = 0.75;
+
+        /// <summary>
+        /// The distance from (u, v) to the shore as a straight line fitted through the shore's
+        /// pixel edges near its nearest point. The mask draws a diagonal shore as a staircase, and
+        /// the distance to a staircase ripples by half a pixel along it: with the bank's height in
+        /// proportion to that distance, the ripples stood on every cliff as teeth 3.5 m apart.
+        /// The edges' midpoints lie on the real line, so the distance to a line through them does
+        /// not ripple. Kept within <see cref="FitTolerance"/> of the distance to the nearest pixel.
+        /// </summary>
+        private static double AlongFittedShore(CoastMask fine, double u, double v, bool isSea, int nearX, int nearY, double nearest)
+        {
+            int size = fine.Resolution;
+            double sx = 0d, sy = 0d, sxx = 0d, sxy = 0d, syy = 0d;
+            int count = 0;
+            void Edge(double ex, double ey)
+            {
+                sx += ex; sy += ey; sxx += ex * ex; sxy += ex * ey; syy += ey * ey; count++;
+            }
+            for (int y = Math.Max(0, nearY - FitReach); y <= Math.Min(size - 1, nearY + FitReach); y++)
+                for (int x = Math.Max(0, nearX - FitReach); x <= Math.Min(size - 1, nearX + FitReach); x++)
+                {
+                    if (fine[y, x] == isSea) continue;
+                    // The midpoint of each side this unlike pixel shares with a like one.
+                    if (x > 0 && fine[y, x - 1] == isSea) Edge(x, y + 0.5);
+                    if (x < size - 1 && fine[y, x + 1] == isSea) Edge(x + 1d, y + 0.5);
+                    if (y > 0 && fine[y - 1, x] == isSea) Edge(x + 0.5, y);
+                    if (y < size - 1 && fine[y + 1, x] == isSea) Edge(x + 0.5, y + 1d);
+                }
+            if (count < 3) return nearest;
+            double mx = sx / count, my = sy / count;
+            double cxx = sxx / count - mx * mx, cxy = sxy / count - mx * my, cyy = syy / count - my * my;
+            // The line's direction is the edges' main axis; the distance is measured across it.
+            double angle = 0.5 * Math.Atan2(2d * cxy, cxx - cyy);
+            double nx = -Math.Sin(angle), ny = Math.Cos(angle);
+            double fitted = Math.Abs((u - mx) * nx + (v - my) * ny);
+            return Math.Max(nearest - FitTolerance, Math.Min(nearest + FitTolerance, fitted));
         }
 
         /// <summary>Chamfer distance, in cells, from each cell to the nearest land cell; 0 on land.</summary>

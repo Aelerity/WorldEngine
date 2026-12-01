@@ -41,7 +41,8 @@ namespace WorldEngine.Mod.Import
         {
             _estimateBefore = PanelModel.EstimateSeconds(_panel);
             _estimateFromPlan = null;
-            _panel.Work = null;
+            // Until the plan is made the work is the guess from the place check, so the panel can show a rough time left while planning.
+            _panel.Work = PanelModel.GuessedWork(_panel);
             _panel.Times = new StepTimes();
             ImportLog.Write("Time estimate before the start: " + Seconds(_estimateBefore));
         }
@@ -62,7 +63,7 @@ namespace WorldEngine.Mod.Import
         /// </summary>
         private void LearnRates(ImportEnd end)
         {
-            if (end != ImportEnd.Finished || _panel.Work == null) return;
+            if (end != ImportEnd.Finished || _panel.Work == null || _estimateFromPlan == null) return;
             _panel.Times.Finish(_importTimer.Elapsed);
             ImportLog.Write("Time taken: " + Seconds(_importTimer.Elapsed.TotalSeconds) + "; estimated before the start " + Seconds(_estimateBefore)
                 + ", from the plan " + Seconds(_estimateFromPlan) + "; steps " + string.Join(", ", _panel.Times.Finished.Select(s => s.Key + " "
