@@ -21,8 +21,12 @@ namespace WorldEngine.Core.Tests
         public static async Task<int> Run(string cache, string cataloguePath, string? reportPath)
         {
             RoadCatalogue catalogue = RoadCatalogue.Load(cataloguePath);
-            var request = new ImportRequest(21.304547, -157.855676, new[] { Layer.Terrain, Layer.Water, Layer.Roads }, 14336d,
-                surroundingsSizeMetres: 4 * 14336d, smoothing: Smoothing.Strong)
+            // WATER_CENTRE="lat,lon[,Light]" plans another place than Honolulu.
+            string[]? centre = Environment.GetEnvironmentVariable("WATER_CENTRE")?.Split(',');
+            double lat = centre != null ? double.Parse(centre[0], CultureInfo.InvariantCulture) : 21.304547, lon = centre != null ? double.Parse(centre[1], CultureInfo.InvariantCulture) : -157.855676;
+            Smoothing smoothing = centre != null && centre.Length > 2 ? (Smoothing)Enum.Parse(typeof(Smoothing), centre[2]) : Smoothing.Strong;
+            var request = new ImportRequest(lat, lon, new[] { Layer.Terrain, Layer.Water, Layer.Roads }, 14336d,
+                surroundingsSizeMetres: 4 * 14336d, smoothing: smoothing)
             {
                 RoadCatalogue = catalogue, DetailLevel = DetailLevel.Everything, RoadRetryPause = TimeSpan.Zero, SeaLevelMetres = 511.7,
                 Log = l => Console.WriteLine("  " + l)
@@ -84,7 +88,7 @@ namespace WorldEngine.Core.Tests
             }
             Report(result, catalogue, forced);
             // The terrain before the Roads Layer lowered the cuttings.
-            var before = new ImportRequest(21.304547, -157.855676, new[] { Layer.Terrain, Layer.Water }, 14336d, surroundingsSizeMetres: 4 * 14336d, smoothing: Smoothing.Strong) { SeaLevelMetres = 511.7 };
+            var before = new ImportRequest(lat, lon, new[] { Layer.Terrain, Layer.Water }, 14336d, surroundingsSizeMetres: 4 * 14336d, smoothing: smoothing) { SeaLevelMetres = 511.7 };
             TerrainPlan unrouted = (await ImportPlanner.PlanAsync(before, new RecordedSourceData(cache), null, CancellationToken.None)).Plan.Terrain!;
             Func<RoadSubmission, double> width = ShapeModel.Widths(catalogue);
             int wetAfter = 0, wetBefore = 0;

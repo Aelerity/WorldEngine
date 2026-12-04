@@ -204,6 +204,65 @@ namespace WorldEngine.Mod.Bridge
             _textures.Clear();
         }
 
+        /// <summary>
+        /// Every set of terrain textures the game has (TerrainRenderSettingsPrefab; from game 1.7.0 five: the default
+        /// temperate one and alpine, arid, Mediterranean and tropic), with the textures of its ground and its four paint
+        /// slots, and which one this map shows. One line each, for the log.
+        /// </summary>
+        /// <summary>The game's terrain sets by prefab name, as found in its data (resources.assets, 1.7.0f1).</summary>
+        public static readonly string[] TerrainSetNames =
+        {
+            "DefaultTerrainRenderSettings", "DefaultAlpineTerrainRenderSettings", "DefaultAridTerrainRenderSettings",
+            "DefaultMediterraneanTerrainRenderSettings", "DefaultTropicTerrainRenderSettings"
+        };
+
+        /// <summary>
+        /// Switches the map to one of the game's sets of terrain textures, as the editor's Environment panel does:
+        /// <c>TerrainMaterialSystem.currentTerrainRenderSettings</c> (its setter stores the prefab and calls
+        /// <c>ApplyRenderSettings</c>; game 1.7.0f1, read from Game.dll 2026-12-02). Returns what happened, for the log.
+        /// </summary>
+        public string UseTerrainSet(string prefabName)
+        {
+            try
+            {
+                if (!_prefabs.TryGetPrefab(new PrefabID(nameof(TerrainRenderSettingsPrefab), prefabName), out PrefabBase prefab) || !(prefab is TerrainRenderSettingsPrefab)
+                    || !_prefabs.TryGetEntity(prefab, out Entity entity) || entity == Entity.Null)
+                    return "terrain textures: the game has no set '" + prefabName + "' (a game before 1.7.0?); the map keeps its own";
+                if (_materials.currentTerrainRenderSettings == entity) return "terrain textures: the map already shows '" + prefabName + "'";
+                _materials.currentTerrainRenderSettings = entity;
+                return "terrain textures: the map now shows '" + prefabName + "'";
+            }
+            catch (Exception ex) { return "terrain textures: could not switch to '" + prefabName + "' (" + ex.Message + "); the map keeps its own"; }
+        }
+
+        public List<string> DescribeTerrainSets()
+        {
+            var lines = new List<string>();
+            try
+            {
+                Entity current = _materials.currentTerrainRenderSettings;
+                // By name (read from the game's data, 1.7.0f1): a query for prefab entities with TerrainRenderSettingsData finds none.
+                foreach (string name in TerrainSetNames)
+                {
+                    if (!_prefabs.TryGetPrefab(new PrefabID(nameof(TerrainRenderSettingsPrefab), name), out PrefabBase prefab) || !(prefab is TerrainRenderSettingsPrefab set))
+                    {
+                        lines.Add("terrain set '" + name + "': the game has no such set");
+                        continue;
+                    }
+                    string Name(AssetReference<TextureAsset> texture)
+                    {
+                        try { TextureAsset? asset = texture; return asset == null ? "none" : asset.name; }
+                        catch (Exception ex) { return "unreadable (" + ex.Message + ")"; }
+                    }
+                    bool isCurrent = _prefabs.TryGetEntity(set, out Entity entity) && entity == current;
+                    lines.Add("terrain set '" + set.name + "'" + (isCurrent ? " (this map's)" : string.Empty) + ": grass " + Name(set.m_GrassDiffuse) + ", dirt " + Name(set.m_DirtDiffuse)
+                        + ", rock " + Name(set.m_RockDiffuse) + "; slots 1-4 " + Name(set.m_Extra1Diffuse) + ", " + Name(set.m_Extra2Diffuse) + ", " + Name(set.m_Extra3Diffuse) + ", " + Name(set.m_Extra4Diffuse));
+                }
+            }
+            catch (Exception ex) { lines.Add("terrain sets could not be listed: " + ex.Message); }
+            return lines;
+        }
+
         private void ReadLooks()
         {
             try

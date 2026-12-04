@@ -239,7 +239,9 @@ namespace WorldEngine.Core.Tests
             string Unmoved(ImportResult r) => JsonSerializer.Serialize(r.Plan.Rail!.Tracks.Submissions.Where(s => !movedTracks.Contains(s.PieceId)), options);
             Console.WriteLine("    San Francisco street tram ends with variants: " + a.Plan.Rail!.StreetEndNote + "; without: " + b.Plan.Rail!.StreetEndNote);
             int movedEnds = int.Parse(a.Plan.Rail.StreetEndNote?.Split(": ")[1].Split(' ')[0] ?? "0", System.Globalization.CultureInfo.InvariantCulture);
-            Check(movedEnds >= 5 && movedTracks.Count > 0, "San Francisco moves open tram track ends onto the ends of its streets' tram tracks (" + movedEnds + ")");
+            // (Five until 2026-12-03: Church Street's two carriageways north of Duboce Avenue are one road since
+            // DoubledRoads, the tracks run on the street through the junction at (-856, -711), and no track ends there.)
+            Check(movedEnds >= 4 && movedTracks.Count > 0, "San Francisco moves open tram track ends onto the ends of its streets' tram tracks (" + movedEnds + ")");
             Check(Unmoved(a) == Unmoved(b) && a.Plan.Rail.Tracks.Submissions.Select(s => s.PieceId).Distinct().SequenceEqual(b.Plan.Rail!.Tracks.Submissions.Select(s => s.PieceId).Distinct())
                 && a.Plan.Rail.StreetTramPieces == b.Plan.Rail.StreetTramPieces, "San Francisco plans the same standalone track and street tram pieces, apart from ends moved onto streets");
             CheckCustomPlan(a.Plan.Roads!, with);

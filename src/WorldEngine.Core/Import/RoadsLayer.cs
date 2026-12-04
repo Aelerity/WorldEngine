@@ -55,7 +55,7 @@ namespace WorldEngine.Core.Import
             int firstEntry = report.Count;
 
             progress?.Report("Roads: splitting roads at junctions");
-            RoadSelection selection = RoadSelection.Select(dataset, request.DetailLevel);
+            RoadSelection selection = RoadSelection.Select(dataset, request.DetailLevel, request.RoadClasses);
             IReadOnlyList<TransportWay> selected = selection.Included;
             // Bridges and roads on a positive layer (level above 0), tunnels and roads below ground
             // (below 0), by source id: their level orders stacked crossings.
@@ -75,6 +75,8 @@ namespace WorldEngine.Core.Import
             IReadOnlyDictionary<string, string>? keep = null;
             int beforeRings = report.Count;
             RoadsPlan plan;
+            // What DoubledRoads and LostJoins did before the plan was finished, for the Layer's note.
+            string doubledNote = string.Empty;
             // Ticket-122: the channels that give way to the roads beside them, narrowed once the last pass is planned.
             ChannelGiveWay? giveWay = null;
             Func<string, bool>? preserveApproach = null;
@@ -448,6 +450,15 @@ namespace WorldEngine.Core.Import
                     // Off planned water, and each piece with the shorter parts the Mod hands over again if the game refuses it.
                     // Cut at the edge of the playable area too.
                     channels = water != null && terrain != null ? new ChannelGiveWay() : null;
+                    // Two roads on one line between the same two junctions become one, and a road the map joins to another
+                    // but that was left ending on it is joined, before the plan is finished.
+                    using (PlanTiming.Time(Feature, "doubled roads" + passName))
+                    {
+                        var highwayOf = mapped.Ways.GroupBy(SourceId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Semantics.Highway, StringComparer.Ordinal);
+                        DoubledRoads.Result doubled = DoubledRoads.Apply(built, catalogue, report, heights, road => highwayOf.TryGetValue(road.SourceId, out string? highway) ? highway : null);
+                        LostJoins.Result joins = LostJoins.Apply(built, catalogue, request.MapSizeMetres, report, LostJoins.JoinedInSource(graph), heights);
+                        doubledNote = doubled.Note() + (joins.Note().Length == 0 ? string.Empty : (doubled.Note().Length == 0 ? string.Empty : ". ") + joins.Note());
+                    }
                     // A roundabout's ring and approach roads keep their pieces: the game's roundabout was fitted to them.
                     using (PlanTiming.Time(Feature, "finish" + passName))
                         built = RoadsFinish.Run(built, catalogue, water, report, heights, request.MapSizeMetres, connections: connections, turnSharpEnds: request.TurnSharpEnds, commonStems: request.CommonStems, crossings: crossings, giveWay: channels,
@@ -550,6 +561,13 @@ namespace WorldEngine.Core.Import
                 break;
             }
 
+            // Two roads that leave a junction and cross again are aimed apart, before overlapping streets are narrowed and the crossings counted.
+            using (PlanTiming.Time(Feature, "roads crossing beside a junction"))
+            {
+                int uncrossed = DoubledRoads.Uncross(plan, report, terrain == null ? null : new Func<double, double, double>(terrain.HeightAt));
+                plan.DoubledNote = doubledNote + (uncrossed == 0 ? string.Empty : (doubledNote.Length == 0 ? string.Empty : ". ")
+                    + "Roads crossing beside a junction: " + uncrossed + " pairs of roads left one junction and crossed each other again (the two sides of a divided street whose ends were merged); each is aimed straight from the junction, so they fan out");
+            }
             using (PlanTiming.Time(Feature, "street scores"))
             {
                 int overlaps = SurfaceStreets.NarrowStreetTypes(plan, catalogue, report, preserveApproach!);
@@ -800,7 +818,7 @@ namespace WorldEngine.Core.Import
                 Providers.Networking.DownloadBudget.ForBusyServers(request.RoadDownloadBudget, request.RoadRetryPause)).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             progress?.Report("Scale: measuring the street pieces between junctions");
-            RoadSelection selection = RoadSelection.Select(download.Dataset, request.DetailLevel);
+            RoadSelection selection = RoadSelection.Select(download.Dataset, request.DetailLevel, request.RoadClasses);
             CanonicalTransportGraph graph = new TransportTopologyCompiler().Compile(AtGroundLevel(download.Dataset, selection.Included, out _), context);
             token.ThrowIfCancellationRequested();
             return MeasureScale(graph, selection.Included.ToDictionary(w => w.OsmWayId), request.RoadCatalogue!, context, request.DetailLevel);

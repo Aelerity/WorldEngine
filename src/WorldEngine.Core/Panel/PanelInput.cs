@@ -45,6 +45,7 @@ namespace WorldEngine.Core.Panel
         /// <summary>On by default (docs/adr/0003-force-invalid-shape.md).</summary>
         public const bool ForceInvalidShape = true;
         public const TreeDensity TreeDensity = Import.TreeDensity.Medium;
+        public const RoadClasses RoadClasses = Import.RoadClasses.All;
         public const Smoothing Smoothing = Import.Smoothing.Light;
         /// <summary>Off: the game's own road types, also when Road Builder is installed (ticket #88).</summary>
         public const bool WantRoadBuilder = false;
@@ -67,6 +68,7 @@ namespace WorldEngine.Core.Panel
         public DetailLevel DetailLevel { get; set; } = PanelDefaults.DetailLevel;
         public bool ForceInvalidShape { get; set; } = PanelDefaults.ForceInvalidShape;
         public TreeDensity TreeDensity { get; set; } = PanelDefaults.TreeDensity;
+        public RoadClasses RoadClasses { get; set; } = PanelDefaults.RoadClasses;
         public Smoothing Smoothing { get; set; } = PanelDefaults.Smoothing;
         public bool RecheckBuiltRoads { get; set; } = PanelDefaults.RecheckBuiltRoads;
         public bool DiagnosticTables { get; set; } = PanelDefaults.DiagnosticTables;

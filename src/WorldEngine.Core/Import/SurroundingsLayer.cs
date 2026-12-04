@@ -23,6 +23,9 @@ namespace WorldEngine.Core.Import
         public const string SourceName ="Copernicus GLO-90";
         private const int RepairRadius = 4;
 
+        /// <summary>Copernicus has no height over open sea, also inside a tile it publishes: such samples are sea level.</summary>
+        private const float SeaLevelMetres = 0f;
+
         // Copernicus has heights at about 0 m over the sea and no tile at all where there is only
         // sea. Without water data outside the playable area, ground this low is taken to be sea.
         private const float SeaBelowMetres = 0.5f;
@@ -94,7 +97,9 @@ namespace WorldEngine.Core.Import
 
             progress?.Report("Terrain: sampling " + SourceName + " heights for the surroundings");
             TerrainRaster raster = CopernicusTerrainRasterMosaic.Build(plan, decoded, context.AreaOfInterest, metadata, token);
-            return new TerrainSampler().Sample(context, raster, resolution, resolution, RepairRadius, TerrainResamplingKernel.Bilinear, token).Grid;
+            // The source has a height every 90 m: a mesh within 10 cm is far finer than the data (the 1 mm of
+            // the playable terrain fails on a 115 km square, Surrey BC at 50%).
+            return new TerrainSampler { MeshToleranceMetres = 0.1d }.Sample(context, raster, resolution, resolution, RepairRadius, TerrainResamplingKernel.Bilinear, SeaLevelMetres, token).Grid;
         }
 
         /// <summary>Copernicus publishes no tile where there is only sea: such a tile is sea level.</summary>

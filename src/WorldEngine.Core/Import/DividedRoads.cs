@@ -65,6 +65,8 @@ namespace WorldEngine.Core.Import
         public const double MaximumAngleDegrees = 30d;
         public const double RecognitionMeters = 60d;
         private const double ReplacementRouteMeters = 150d;
+        /// <summary>A merged street keeps a wider type that fits this share of its length; its shorter stretches use a narrower one.</summary>
+        private const double MostOfStreet = 0.8d;
         public const double MinimumPairLengthMeters = 50d;
         public const double MedianAllowanceMeters = 8d;
         public const double FitToleranceMeters = 1.5d;
@@ -991,13 +993,26 @@ namespace WorldEngine.Core.Import
                         }
                     }
                 }
+                RoadType[]? spanTypes = null;
                 if (_surface)
                 {
                     // Decide against all the junctions of the paired run. A narrower type that
                     // gets through more of them avoids leaving holes or changing type mid-street.
                     double[] spans = clusters.Zip(clusters.Skip(1), (a, b) => Distance(a.Position, b.Position)).ToArray();
-                    type = new[] { type }.Concat(choice.NarrowerAlternatives)
-                        .OrderBy(t => spans.Count(s => s + 0.1 < RoadsCleanup.ConnectedMinimumMeters(t))).First();
+                    RoadType[] candidates = new[] { type }.Concat(choice.NarrowerAlternatives).ToArray();
+                    bool Fits(double span, RoadType t) => span + 0.1 >= RoadsCleanup.ConnectedMinimumMeters(t);
+                    RoadType through = candidates.OrderBy(t => spans.Count(s => !Fits(s, t))).First();
+                    // A wider type that fits most of the street's length is kept, and only the stretches too short for it
+                    // use a narrower one. (One short stretch between two junctions made a six-lane boulevard a two-lane
+                    // street from end to end: Sunset Boulevard in San Francisco, 264 roads there.)
+                    double all = spans.Sum();
+                    RoadType? wide = candidates.TakeWhile(t => t != through).FirstOrDefault(t => spans.Where(s => Fits(s, t)).Sum() >= MostOfStreet * all);
+                    if (wide != null)
+                    {
+                        RoadType[] narrower = candidates.SkipWhile(t => t != wide).ToArray();
+                        spanTypes = spans.Select(s => narrower.FirstOrDefault(t => Fits(s, t)) ?? through).ToArray();
+                    }
+                    type = wide ?? through;
                     choice = new RoadTypeChoice(type, Array.Empty<RoadType>());
                 }
 
@@ -1063,6 +1078,9 @@ namespace WorldEngine.Core.Import
                     if (exception != null) Note(p.Road.Feature, exception);
                     if (_surface && type != requestedType)
                         Note(p.Road.Feature, "the street uses " + type.PrefabId + " throughout so its shorter stretches between junctions fit");
+                    if (spanTypes != null && spanTypes.Any(t => t != type))
+                        Note(p.Road.Feature, "the street's stretches between junctions too short for " + type.PrefabId + " use a narrower type ("
+                            + string.Join(", ", spanTypes.Where(t => t != type).Select(t => t.PrefabId).Distinct(StringComparer.Ordinal)) + ")");
                     _builtByMerge.Add(p.Road.Feature);
                 }
                 foreach (Cluster c in clusters)
@@ -1124,10 +1142,11 @@ namespace WorldEngine.Core.Import
                         string pieceId = _raised ? RoadsReport.RaisedPiecePrefix + merged.Substring("raised:".Length) + ":" + source.PieceId
                             : _surface ? SurfaceStreets.BlockPrefix + merged + ":" + k.ToString(CultureInfo.InvariantCulture) : source.PieceId;
                         // (Raised: drawn against the leading deck where the type's lanes fit that way round.)
+                        RoadType spanType = spanTypes?[k] ?? type;
                         var road = reverse
-                            ? new RoadSubmission(source.Feature, source.SourceId, pieceId, type.PrefabId, endId, startId, curves[c].Item4, curves[c].Item3, curves[c].Item2, curves[c].Item1, name)
-                            : new RoadSubmission(source.Feature, source.SourceId, pieceId, type.PrefabId, startId, endId, curves[c].Item1, curves[c].Item2, curves[c].Item3, curves[c].Item4, name);
-                        var piece = new Piece(-1, road, choice, _surface ? linePiece[mid].Facts : null);
+                            ? new RoadSubmission(source.Feature, source.SourceId, pieceId, spanType.PrefabId, endId, startId, curves[c].Item4, curves[c].Item3, curves[c].Item2, curves[c].Item1, name)
+                            : new RoadSubmission(source.Feature, source.SourceId, pieceId, spanType.PrefabId, startId, endId, curves[c].Item1, curves[c].Item2, curves[c].Item3, curves[c].Item4, name);
+                        var piece = new Piece(-1, road, spanType == type ? choice : new RoadTypeChoice(spanType, Array.Empty<RoadType>()), _surface ? linePiece[mid].Facts : null);
                         _added.Add((key + (sub++) / 100000d, piece));
                         Incident(startId).Add(piece);
                         Incident(endId).Add(piece);

@@ -6,12 +6,12 @@ Generate; the mod downloads open map data for that place and builds its
 terrain, water, roads and street names, paths, rail and tram tracks, trees,
 ground paint and natural resources as well as the game allows.
 
-This is a beta, version 0.9.0-beta.2. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
+This is a beta, version 0.9.0-beta.3. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
 before you rely on a result.
 
 ## What you need
 
-- Cities: Skylines II 1.6.4f1, the version this beta was built and tested on.
+- Cities: Skylines II 1.7.0f1, the version this beta was built and tested on.
 - A new empty map in the Map Editor. Generating cannot be undone, and the mod
   will not generate on a map that already has roads or trees.
 - An internet connection while generating: the map data is downloaded then.

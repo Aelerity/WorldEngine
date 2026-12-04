@@ -37,6 +37,7 @@ namespace WorldEngine.Core.Tests
             checks += await ABusyServersRetryAfterIsHonouredWhileTheOthersAreAsked();
             checks += await AMirrorThatRejectsTheQueryDoesNotEndTheDownload();
             checks += await ASlowServerGetsALongerWaitOnTheNextTry();
+            checks += await AnErrorPageIsNotMapData();
             Console.WriteLine("Retry backoff tests: PASS (" + checks + " checks)");
             return checks;
         }
@@ -202,6 +203,23 @@ namespace WorldEngine.Core.Tests
             Check(main.Length >= 2 && (main[1] - main[0]).TotalSeconds >= 60, "overpass-api.de is left alone for the 60 s its Retry-After asks: "
                 + string.Join(", ", asked.Select(a => a.Host + " " + S((a.At - asked[0].At).TotalSeconds))));
             Check(asked.Skip(1).TakeWhile(a => a.Host != "overpass-api.de").Count(a => a.Host == "overpass.private.coffee") >= 3, "the other busy server is asked meanwhile, after about 5, 10 and 20 s");
+            return 2;
+        }
+
+        private static async Task<int> AnErrorPageIsNotMapData()
+        {
+            // 2026-12-03, Phoenix and Barcelona: overpass-api.de answered 502, then private.coffee and kumi.systems
+            // answered 200 with an HTML page ("runtime error: open64 ... osm3s_osm_base"), which was kept as the map data.
+            Task<HttpResponseMessage> Page() => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html><body>Error: runtime error</body></html>", System.Text.Encoding.UTF8, "text/html") });
+            int main = 0;
+            var run = new Download(req => req.RequestUri!.Host == "overpass-api.de" ? (++main == 1 ? Status(HttpStatusCode.BadGateway) : Ok()) : Page());
+            AcquisitionResult r = await run.Acquire(RoadSpec(DownloadBudget.ForBusyServers(TimeSpan.FromMinutes(4), TimeSpan.FromSeconds(5))));
+            Check(r.Success && r.CacheEntry!.ContentLength == 2 && run.Network.Count(h => h != "overpass-api.de") >= 1,
+                "an error page is a failed try and the real answer is the one kept: " + string.Join(", ", run.Network));
+
+            var pages = new Download(_ => Page());
+            AcquisitionResult none = await pages.Acquire(RoadSpec(DownloadBudget.ForBusyServers(TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5))));
+            Check(!none.Success && none.Failure!.Diagnostic.Contains("error page"), "only error pages: the download fails and says why: " + (none.Failure?.Diagnostic ?? "succeeded"));
             return 2;
         }
 

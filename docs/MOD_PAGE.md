@@ -1,6 +1,6 @@
 # Paradox Mods page text
 
-The text for the mod's page on Paradox Mods, version 0.9.0-beta.2. The short
+The text for the mod's page on Paradox Mods, version 0.9.0-beta.3. The short
 description is also `ShortDescription` in
 `src/WorldEngine.Mod/Properties/PublishConfiguration.xml`; its
 `LongDescription` holds the longer description with the known limits and how
@@ -38,7 +38,6 @@ right, but expect to fix some by hand:
 - Some roads are missing, tunnels are partial, and rail is weak in dense city centres.
 - About a tenth of the built road pieces cannot be changed in a city without a mod such as Anarchy.
 - Generating cannot be undone and needs a new empty map. A large city takes 10 to 35 minutes, sometimes longer.
-- Leave the editor's other tools alone while it generates: opening Photo Mode or another tool can stall it.
 
 The finished screen tells you, per layer, how much was built, how much is
 rough (built even though the game would normally refuse the shape) and how

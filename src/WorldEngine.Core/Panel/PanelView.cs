@@ -162,6 +162,8 @@ namespace WorldEngine.Core.Panel
         public string RoadBuilderNote { get; internal set; } = string.Empty;
         public IReadOnlyList<PanelControl> TreeDensities { get; internal set; } = new PanelControl[0];
         public IReadOnlyList<PanelControl> Smoothings { get; internal set; } = new PanelControl[0];
+        /// <summary>The road classes to build: the All chip, then Highways, Arterials, Collectors and Local; several can be on.</summary>
+        public IReadOnlyList<PanelControl> RoadClasses { get; internal set; } = new PanelControl[0];
         public PanelControl Import { get; internal set; } = null!;
 
         /// <summary>Asks whether to stop; hidden while the question is open and once the Import was told to stop.</summary>
@@ -311,6 +313,7 @@ namespace WorldEngine.Core.Panel
             Text(json, "roadBuilderNote", RoadBuilderNote);
             Controls(json, "treeDensities", TreeDensities);
             Controls(json, "smoothings", Smoothings);
+            Controls(json, "roadClasses", RoadClasses);
             Control(json, "import", Import);
             Control(json, "cancel", Cancel);
             Text(json, "cancelQuestion", CancelQuestion);

@@ -56,6 +56,9 @@ namespace WorldEngine.Core.Panel
         /// <summary>The player sees "Road Detail"; the code and the glossary say Detail level (spec #82).</summary>
         public const string DetailLevelGroup = "Road Detail";
         public const string TreeDensityGroup = "Tree density";
+        public const string RoadClassesGroup = "Road classes";
+        public const string RoadClassesTooltip = "Which of the roads in Road Detail are built. Highways: motorways, trunk roads and ramps. Arterials: primary and secondary roads. Collectors: tertiary roads. Local: streets and service roads. Choose All, or any combination, and build the rest yourself.";
+        public const string RoadClassesAll = "All";
         public const string SmoothingGroup = "Terrain smoothing";
         public const string ForceInvalidShape = "Force roads the game calls an invalid shape";
         public const string RecheckBuiltRoads = "Check the built roads";
@@ -436,6 +439,8 @@ namespace WorldEngine.Core.Panel
         public const string WritingHeightsProgress = "Terrain: writing heights to the map";
         public const string FillingWaterProgress = "Water: filling the sea, lakes and rivers";
         public const string WaterRecheckProgress = "Water: placing the lakes and rivers again and checking they hold water";
+        public const string WaterRecheckPausedProgress = "Water: waiting for the game to run. Unpause the game to check the lakes and rivers";
+        public const string WaterCheckSkippedNote = "The game was paused at the end, so the lakes and rivers were placed but not checked. Unpause the game and look at them before you save.";
         public const string ReadingGroundBackProgress = "Ground: reading the paint back from the game";
         public const string WritingResourcesProgress = "Natural resources: writing the resource cells";
         public const string ResourcesTakenUpProgress = "Natural resources: letting the game take them up";

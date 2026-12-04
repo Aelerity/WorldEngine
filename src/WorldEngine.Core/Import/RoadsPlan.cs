@@ -57,6 +57,8 @@ namespace WorldEngine.Core.Import
         public IReadOnlyList<RoadSubmission> Submissions { get; internal set; }
 
         public string StreetScoreNote { get; internal set; } = string.Empty;
+        /// <summary>What <see cref="DoubledRoads"/> did, for the Layer's note.</summary>
+        public string DoubledNote { get; set; } = string.Empty;
         public string HighwayScoreNote { get; internal set; } = string.Empty;
         internal IReadOnlyList<string> HighwayMergeReasons { get; set; } = Array.Empty<string>();
         internal int HighwayJunctionsRetained { get; set; }
@@ -323,7 +325,7 @@ namespace WorldEngine.Core.Import
         public string SourceId { get; }
 
         /// <summary>The piece of the source road between two junctions (or a junction and an end).</summary>
-        public string PieceId { get; }
+        public string PieceId { get; internal set; }
 
         /// <summary>The road type's stable prefab identity from the road catalogue.</summary>
         public string PrefabId { get; internal set; }
@@ -338,14 +340,14 @@ namespace WorldEngine.Core.Import
         public RoadTramTracks TramTracks { get; internal set; }
 
         /// <summary>Identity of the start position; equal identities are one junction.</summary>
-        public string StartEndpoint { get; }
+        public string StartEndpoint { get; internal set; }
 
-        public string EndEndpoint { get; }
+        public string EndEndpoint { get; internal set; }
 
-        public RoadPoint Start { get; }
-        public RoadPoint Control1 { get; }
-        public RoadPoint Control2 { get; }
-        public RoadPoint End { get; }
+        public RoadPoint Start { get; internal set; }
+        public RoadPoint Control1 { get; internal set; }
+        public RoadPoint Control2 { get; internal set; }
+        public RoadPoint End { get; internal set; }
 
         // The cubic's coordinates are immutable. Grade, shape and clearance checks reuse its length.
         internal double FittedLengthMetres { get; set; } = double.NaN;

@@ -73,6 +73,29 @@ namespace WorldEngine.Core.Import
                 ? TreeClimate.For(forced, TreeClimate.RegionOf(context.CenterWgs84.LatitudeDegrees, context.CenterWgs84.LongitudeDegrees))
                 : TreeClimate.ForMap(context);
             bool dry = zone.Group == ClimateGroup.Arid || zone.Group == ClimateGroup.Mediterranean;
+            // The game's terrain textures for the place's climate (its biomes, from game 1.7.0).
+            TerrainSet set = TerrainSets.For(zone);
+            {
+                // Every eighth sample is enough for the median and the spread of the map's heights.
+                double median = 0, relief = 0;
+                if (terrain != null)
+                {
+                    var heights = new List<float>();
+                    for (int r = 0; r < terrain.Resolution; r += 8)
+                        for (int c = 0; c < terrain.Resolution; c += 8) heights.Add(terrain.HeightMetres(r, c));
+                    heights.Sort();
+                    median = heights[heights.Count / 2]; relief = heights[heights.Count * 19 / 20] - heights[heights.Count / 20];
+                }
+                TerrainSet byPlace = TerrainSets.For(zone, context.CenterWgs84.LatitudeDegrees, context.CenterWgs84.LongitudeDegrees, median, relief);
+                if (byPlace != set)
+                {
+                    set = byPlace;
+                    notes.Add(set == TerrainSet.Mediterranean
+                        ? "Terrain textures: the Mediterranean set, for a Mediterranean climate in the lands around the Mediterranean Sea"
+                        : "Terrain textures: the alpine set, for a mountain place in a continental climate (median height "
+                            + median.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " m, " + relief.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " m between its low and high ground)");
+                }
+            }
             double scale = context.HorizontalScale;
             double size = context.GeometryProfile.Cs2WidthMeters, cell = size / Resolution;
             int n = Resolution;
@@ -98,6 +121,7 @@ namespace WorldEngine.Core.Import
                         kind = GroundPaintTable.FromWorldCover(code, dry);
                         fromCover[i] = true;
                         builtUp[i] = code == WorldCoverBuiltUp;
+                        if (builtUp[i] && set == TerrainSet.Arid && GroundPaintTable.AridTown != null) kind = GroundClass.Town;
                     }
                     if (water != null && water.IsWaterAt(x, z))
                     {
@@ -143,7 +167,7 @@ namespace WorldEngine.Core.Import
                         double t = (slope - GroundPaintTable.SteepFadeStartDegrees) / (GroundPaintTable.SteepBareDegrees - GroundPaintTable.SteepFadeStartDegrees);
                         float keep = (float)(t <= 0 ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t));
                         fade[r * n + c] = keep;
-                        if (keep == 0 && GroundPaintTable.For((GroundClass)classes[r * n + c]) != null) localSteep++;
+                        if (keep == 0 && GroundPaintTable.For((GroundClass)classes[r * n + c], set) != null) localSteep++;
                     }
                     if (localSteep > 0) Interlocked.Add(ref steep, localSteep);
                 });
@@ -152,22 +176,24 @@ namespace WorldEngine.Core.Import
             progress?.Report("Ground: painting the splatmap texels");
             int texels = GroundPlan.SplatmapTexels;
             byte[] packed = SplatmapPainter.Paint(classes, n, fields, fade, texels, size, water == null ? (Func<double, double, bool>?)null : water.IsWaterAt,
-                GroundPaintTable.FieldStripMetres * scale, seed, token);
-            var plan = new GroundPlan(n, size, classes, fields.Ids, fields.Count, texels, packed, steep);
+                GroundPaintTable.FieldStripMetres * scale, seed, token, set);
+            var plan = new GroundPlan(n, size, classes, fields.Ids, fields.Count, texels, packed, steep) { TerrainSet = set };
+            report.Add(new ReportEntry(Outcome.Approximated, "Ground: terrain textures", "the game's " + TerrainSets.Name(set) + " set (" + TerrainSets.PrefabName(set)
+                + "), chosen from the place's climate (" + zone.Group + "); its paint slots show " + string.Join(", ", Enumerable.Range(1, GroundPlan.Slots).Select(s => TerrainSets.Look(set, s)))));
 
             double cellKm2 = cell * cell / 1e6;
             foreach (GroundClass kind in (GroundClass[])Enum.GetValues(typeof(GroundClass)))
             {
                 int count = plan.CellCount(kind);
                 if (kind == GroundClass.None || count == 0) continue;
-                GroundPaint? paint = GroundPaintTable.For(kind);
+                GroundPaint? paint = GroundPaintTable.For(kind, set);
                 string area = Km2(count * cellKm2);
                 if (paint == null)
                     report.Add(new ReportEntry(Outcome.Skipped, "Ground: " + Name(kind), area + " left to the game's own "
                         + (kind == GroundClass.Bare ? "rock and dirt (the game draws rock by slope and height; no paint slot holds rock)" : "grass") + " (no paint)", count));
                 else
                     report.Add(new ReportEntry(Outcome.Built, "Ground: " + Name(kind), area + " painted with slot " + paint.Slot + " ("
-                        + GroundPaintTable.DefaultLook(paint.Slot) + " on the default map) at " + (paint.Weight * 100 / 255) + "%", count));
+                        + TerrainSets.Look(set, paint.Slot) + " on the " + TerrainSets.Name(set) + " set) at " + (paint.Weight * 100 / 255) + "%", count));
             }
             if (steep > 0)
                 report.Add(new ReportEntry(Outcome.Skipped, "Ground: steep slopes", Km2(steep * cellKm2) + " of the ground above steeper than "
@@ -298,6 +324,7 @@ namespace WorldEngine.Core.Import
                 case GroundClass.Sand: return "sand and beaches";
                 case GroundClass.ForestFloor: return "forest floor";
                 case GroundClass.Wetland: return "wetland";
+                case GroundClass.Town: return "built-up land";
                 default: return kind.ToString();
             }
         }

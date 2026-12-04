@@ -226,6 +226,11 @@ namespace WorldEngine.Core.Import
             var trackFeatures = new HashSet<string>(trackSubs.Select(s => s.Feature), StringComparer.Ordinal);
             var roadWayIds = new HashSet<long>(WayIds(roadSubs));
             TransportWay[] roadWays = dataset.Ways.Where(w => roadWayIds.Contains(w.OsmWayId)).ToArray();
+            // A way mapped as a path and as a railway or road at once is built as that railway or road only (Volos: a heritage
+            // railway also tagged as a footway stopped every path of the map).
+            foreach (var (way, _) in levelled.Where(p => roadWayIds.Contains(p.Way.OsmWayId)))
+                report.Add(new ReportEntry(Outcome.Skipped, FeatureName(way), "it is also mapped as a railway or road, which is built in its place"));
+            levelled = levelled.Where(p => !roadWayIds.Contains(p.Way.OsmWayId)).ToList();
             var roadNodes = new HashSet<long>(roadWays.SelectMany(w => w.OrderedNodeIds));
             Dictionary<long, (TransportWay Way, PathClass Class)> pathWays = levelled.GroupBy(p => p.Way.OsmWayId).ToDictionary(g => g.Key, g => g.First());
 

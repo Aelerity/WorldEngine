@@ -1,6 +1,6 @@
 # Known issues
 
-These are the limits of World Engine 0.9.0-beta.2 that you will meet. The
+These are the limits of World Engine 0.9.0-beta.3 that you will meet. The
 numbers come from measured runs on the places named; other places will differ,
 and none of them is a promise.
 
@@ -15,13 +15,6 @@ There is no undo. Generate only on a new empty map: the mod will not start on a
 map that already has roads or trees. If you cancel, the map is left partly built
 and cannot be continued; start again on a new map, and do not save the partly
 built one if you do not want it.
-
-## Leave the editor's tools alone while it generates
-
-Opening Photo Mode, or picking another editor tool, while the mod is building
-roads can stall the Import: the step and the time left stop changing and it
-does not resume. If that happens, start again on a new map. Wait for the
-finished screen before using Photo Mode.
 
 ## Some roads cannot be changed in a city without Anarchy
 

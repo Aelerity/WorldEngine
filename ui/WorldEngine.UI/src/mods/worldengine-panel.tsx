@@ -39,6 +39,7 @@ const toggleDiagnosticTables = bindTrigger(group, "toggleDiagnosticTables");
 const toggleRoadBuilder = bindTrigger(group, "toggleRoadBuilder");
 const setTreeDensity = bindTriggerWithArgs<[string]>(group, "setTreeDensity");
 const setSmoothing = bindTriggerWithArgs<[string]>(group, "setSmoothing");
+const toggleRoadClass = bindTriggerWithArgs<[string]>(group, "toggleRoadClass");
 // Payload: what is typed in the Go to box (a street, a landmark or "latitude, longitude"); Core resolves it.
 const goTo = bindTriggerWithArgs<[string]>(group, "goTo");
 
@@ -57,7 +58,7 @@ interface PanelView {
     checkLine: string; suggestionLine: string; suggestionTooltip: string; useSuggestion: Control; scaleNote: string; estimateLine: string;
     layers: Control[]; layerGroups: LayerGroup[]; detailLevels: Control[];
     forceInvalidShape: Control; recheckBuiltRoads: Control; diagnosticTables: Control; roadBuilder: Control; roadBuilderNote: string;
-    treeDensities: Control[]; smoothings: Control[];
+    treeDensities: Control[]; smoothings: Control[]; roadClasses: Control[];
     import: Control; cancel: Control; cancelQuestion: string; confirmCancel: Control; keepImporting: Control;
     back: Control; importBlock: string; progress: string; clock: string;
     stepLine: string; barPercent: number; elapsedLine: string; timeLeftLine: string; steps: Step[]; problems: string[]; miniBar: Control;
@@ -293,6 +294,8 @@ export const WorldEnginePanel = () => {
                 </div>
             );
             case "treeDensity": return <div key={id}>{choiceRow(view.treeDensities, t.treeDensity, setTreeDensity)}</div>;
+            // All, or any mix of the four classes: several chips can be on, so they get the full width under their name.
+            case "roadClasses": return (<div key={id} className={styles.fieldStack}><div className={styles.label}>{t.roadClasses}</div>{chips(view.roadClasses, t.roadClasses, toggleRoadClass)}</div>);
             case "smoothing": return <div key={id}>{choiceRow(view.smoothings, t.smoothing, setSmoothing)}</div>;
             case "progress": {
                 // "Step 5 of 18: Building roads": the count is a small line above the step's name.

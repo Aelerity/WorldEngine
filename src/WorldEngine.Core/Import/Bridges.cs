@@ -436,6 +436,9 @@ namespace WorldEngine.Core.Import
             private readonly HashSet<(Item, Item)> _forced = new HashSet<(Item, Item)>();
             // Raised roads left passing over another road with less than the clearance, with the report note.
             private readonly Dictionary<string, string> _low = new Dictionary<string, string>(StringComparer.Ordinal);
+            /// <summary>Roads with an end left above the ground at a dead end the ramp could not come down to.</summary>
+            private readonly HashSet<string> _hanging = new HashSet<string>(StringComparer.Ordinal);
+            internal const string HangingEndNote = "one end stays raised at a dead end: its ramp could not come down to the ground within the grade limits";
 
             public int Planned { get; private set; }
             public int Skipped { get; private set; }
@@ -1429,6 +1432,7 @@ namespace WorldEngine.Core.Import
                                         + (last?.Road.Feature ?? "a road") + ", where nothing else joins it (" + needed.ToString("0.0", CultureInfo.InvariantCulture) + " m short)";
                                 }
                                 _floating.Add(node);
+                                foreach (Item hung in _nodes[node].Items.Where(i => !i.Removed && members.Contains(i))) _hanging.Add(hung.Road.Feature);
                                 continue;
                             }
                             // A mapped highway portal can meet an already planned bridge approach.
@@ -2095,6 +2099,9 @@ namespace WorldEngine.Core.Import
                 return null;
             }
 
+            /// <summary>The outcome of a road that gets a note: Approximated, but a Forced road stays Forced (its strongest signal).</summary>
+            private static Outcome Noted(Outcome before) => before == Outcome.Forced ? Outcome.Forced : Outcome.Approximated;
+
             public void UpdateReport(List<ReportEntry> report)
             {
                 var kept = new HashSet<string>(_items.Where(i => !i.Removed && _failed.ContainsKey(i.Road.Feature)).Select(i => i.Road.Feature), StringComparer.Ordinal);
@@ -2105,15 +2112,18 @@ namespace WorldEngine.Core.Import
                     string earlier = e.Reason.Length > 0 ? "; " + e.Reason : string.Empty;
                     if (_failed.TryGetValue(e.Feature, out string? why))
                         report[i] = kept.Contains(e.Feature)
-                            ? new ReportEntry(Outcome.Approximated, e.Feature, "part of it was left out: " + why + earlier, e.Count)
+                            ? new ReportEntry(Noted(e.Outcome), e.Feature, "part of it was left out: " + why + earlier, e.Count)
                             : new ReportEntry(Outcome.Skipped, e.Feature, why, e.Count);
                     else if (_rampFeatures.Contains(e.Feature))
-                        report[i] = new ReportEntry(Outcome.Approximated, e.Feature, (_down ? Tunnels.RampReason : RampReason) + earlier, e.Count);
+                        report[i] = new ReportEntry(Noted(e.Outcome), e.Feature, (_down ? Tunnels.RampReason : RampReason) + earlier, e.Count);
                     if (_steepNotes.TryGetValue(e.Feature, out var steep) && report[i].Outcome != Outcome.Skipped)
                         report[i] = new ReportEntry(steep.Forced ? Outcome.Forced : report[i].Outcome == Outcome.Forced ? Outcome.Forced : Outcome.Approximated, e.Feature,
                             report[i].Reason + (report[i].Reason.Length > 0 ? "; " : string.Empty) + steep.Note, e.Count);
                     if (_low.TryGetValue(e.Feature, out string? low) && report[i].Outcome != Outcome.Skipped)
-                        report[i] = new ReportEntry(Outcome.Approximated, e.Feature, report[i].Reason + (report[i].Reason.Length > 0 ? "; " : string.Empty) + low, e.Count);
+                        report[i] = new ReportEntry(Noted(report[i].Outcome), e.Feature, report[i].Reason + (report[i].Reason.Length > 0 ? "; " : string.Empty) + low, e.Count);
+                    // Review of 2026-12-01: an end left in the air at a dead end was planned on without a word.
+                    if (_hanging.Contains(e.Feature) && report[i].Outcome != Outcome.Skipped)
+                        report[i] = new ReportEntry(Noted(report[i].Outcome), e.Feature, report[i].Reason + (report[i].Reason.Length > 0 ? "; " : string.Empty) + HangingEndNote, e.Count);
                     if (report[i].Outcome != Outcome.Skipped && _tunnelBodies.TryGetValue(e.Feature, out Item? body) && !body.Removed
                         && Enumerable.Range(0, body.Points.Length).All(k => LowestGround(body, k) + body.HeightAt(body.T[k]) >= _rules.DepthMetres - 1e-6))
                         report[i] = new ReportEntry(report[i].Outcome == Outcome.Built ? Outcome.Approximated : report[i].Outcome, e.Feature,

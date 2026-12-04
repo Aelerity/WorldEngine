@@ -44,19 +44,28 @@ namespace WorldEngine.Core.Trees
         [ThreadStatic] private static double[]? _fields;
 
         /// <summary>The class each tree of a scatter gets. Runs in parallel; the result depends only on the inputs.</summary>
-        public static TreeClass[] Classes(TreesPlan trees, uint noiseSeed, ForestClimate climate, CancellationToken token)
+        public static TreeClass[] Classes(TreesPlan trees, uint noiseSeed, ForestClimate climate, CancellationToken token, MappedTrees? mapped = null)
         {
             var classes = new TreeClass[trees.Count];
             Parallel.For(0, trees.Count, new ParallelOptions { CancellationToken = token }, i =>
-                classes[i] = ClassOf(trees.Origin(i), trees.X(i), trees.Z(i), trees.Seed(i), noiseSeed, climate));
+                classes[i] = ClassOf(trees.Origin(i), trees.X(i), trees.Z(i), trees.Seed(i), noiseSeed, climate, mapped?.LeafAt(trees.X(i), trees.Z(i)) ?? MappedLeaf.Unknown));
             return classes;
         }
 
+        /// <summary>Share of trees of the mapped leaf type in a wood the map gives one (the rest are of the other).</summary>
+        public const double MappedLeafShare = 0.92;
+
         /// <summary>The class of one tree.</summary>
-        public static TreeClass ClassOf(TreeOrigin origin, double x, double z, uint seed, uint noiseSeed, ForestClimate climate)
+        public static TreeClass ClassOf(TreeOrigin origin, double x, double z, uint seed, uint noiseSeed, ForestClimate climate, MappedLeaf mapped = MappedLeaf.Unknown)
         {
             if (origin == TreeOrigin.Orchard) return TreeClass.Fruit;
             if (Unit(TreeScatter.Mix(seed ^ 0x3C6EF372u)) < climate.BushShare) return TreeClass.Bush;
+            // Where OpenStreetMap gives the wood or the trees a leaf type, that decides, park or not.
+            if (mapped != MappedLeaf.Unknown)
+            {
+                double share = mapped == MappedLeaf.Conifer ? MappedLeafShare : mapped == MappedLeaf.Broadleaf ? 1d - MappedLeafShare : 0.5;
+                return Unit(TreeScatter.Mix(seed ^ 0x510E527Fu)) < share ? TreeClass.Conifer : TreeClass.Broadleaf;
+            }
             if (origin == TreeOrigin.Park) return TreeClass.Broadleaf;
             // Conifer stands where the conifer field (made even, 0 to 1) lies below the place's lean
             // towards conifers, with a soft band and some trees of the other class everywhere.

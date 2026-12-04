@@ -42,6 +42,7 @@ namespace WorldEngine.Mod.Import
         private string _cacheFolder = string.Empty;
         private string _reportFolder = string.Empty;
         private Smoothing _smoothing = PanelDefaults.Smoothing;
+        private RoadClasses _roadClasses = PanelDefaults.RoadClasses;
         private readonly HashSet<Layer> _selected = new HashSet<Layer>(PanelDefaults.Layers);
 
         private Step _step = Step.Idle;
@@ -111,6 +112,8 @@ namespace WorldEngine.Mod.Import
             _panel.ModVersion = Mod.Version;
             // Smoothing setting: "Off", "Light" or "Strong".
             AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "setSmoothing", SetSmoothing));
+            // Road classes: "All", or "Highways", "Arterials", "Collectors" or "Local" to put it in or take it out of the combination.
+            AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "toggleRoadClass", ToggleRoadClass));
             // Payload of setLayer: "Water|true".
             AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "setLayer", SetLayer));
             CreateDetailLevelBindings();
@@ -124,6 +127,8 @@ namespace WorldEngine.Mod.Import
             LoadSettings();
             LoadRates();
         }
+
+        private void ToggleRoadClass(string chip) => _roadClasses = RoadClassChoice.Toggle(_roadClasses, chip ?? string.Empty);
 
         private void SetSmoothing(string value)
         {
@@ -199,6 +204,7 @@ namespace WorldEngine.Mod.Import
             _panel.WantRoadBuilder = _wantRoadBuilder;
             _panel.TreeDensity = _treeDensity;
             _panel.Smoothing = _smoothing;
+            _panel.RoadClasses = _roadClasses;
             _panel.RecheckBuiltRoads = _recheckBuiltRoads;
             _panel.DiagnosticTables = _diagnosticTables;
             _panel.MapSizeMetres = PlayableWidth();
@@ -240,8 +246,23 @@ namespace WorldEngine.Mod.Import
             StepPlaceCheck();
             StepGoToSearch();
             StepProblemReport();
+            if (_step != Step.Idle && _inlandWriter.Unpause()) ImportLog.Write("the game was paused during the Import; set running at normal speed");
+            KeepActiveTools();
             StepImport();
             PublishPanel();
+        }
+
+        /// <summary>Hands the active tool back to whichever of the Import's tools is working (Photo Mode or another editor tool may have taken it).</summary>
+        private void KeepActiveTools()
+        {
+            if (_step == Step.Idle) return;
+            _roads?.KeepActiveTool();
+            _paths?.KeepActiveTool();
+            _roundabouts?.KeepActiveTool();
+            _culDeSacs?.KeepActiveTool();
+            _traffic?.KeepActiveTool();
+            _upgrades?.KeepActiveTool();
+            _recheck?.KeepActiveTool();
         }
 
         private void StepImport()
@@ -293,6 +314,9 @@ namespace WorldEngine.Mod.Import
                     // Core owns the apply order (tested there); a stable sort keeps any Layer it does not list in place.
                     _applies = ApplySteps(result.Plan).OrderBy(a => ImportPlan.ApplyOrder.Contains(a.Layer) ? ImportPlan.ApplyOrder.ToList().IndexOf(a.Layer) : int.MaxValue).ToList();
                     if (result.Plan.RoadNames != null) RememberRoadsBeforeImport();
+                    // The terrain kept for paths and tracks belongs to one Import.
+                    World.GetOrCreateSystemManaged<Bridge.PermanentRoadSystem>().ForgetTerrain();
+                    _alongPlan = result.Plan;
                     _applyIndex = 0;
                     _applyStarted = false;
                     _stopping = false;
@@ -353,9 +377,32 @@ namespace WorldEngine.Mod.Import
         /// cancel. On Cancel a Layer without a stop action is abandoned between frames; one with a
         /// stop action is asked to stop and stepped until it is done.
         /// </summary>
+        /// <summary>The road joints the Layers after the roads go to; the road builder leaves them in place.</summary>
+        private static void KeepJointsInUse(ImportPlan plan)
+        {
+            var joints = Bridge.PermanentRoadSystem.KeptJoints;
+            var places = Bridge.PermanentRoadSystem.KeptPlaces;
+            joints.Clear(); places.Clear();
+            void Place(RoadPoint p) => places.Add(((long)Math.Round(p.X * 100d), (long)Math.Round(p.Z * 100d)));
+            if (plan.TrafficControl != null)
+            {
+                foreach (var j in plan.TrafficControl.Junctions) joints.Add(j.Endpoint);
+                foreach (var c in plan.TrafficControl.Crosswalks.Approaches) joints.Add(c.Endpoint);
+                foreach (var b in plan.TrafficControl.TurnBans) joints.Add(b.Endpoint);
+            }
+            if (plan.Paths != null)
+            {
+                foreach (var a in plan.Paths.Attachments) joints.Add(a.Endpoint);
+                foreach (RoadSubmission s in plan.Paths.Network.Submissions) { Place(s.Start); Place(s.End); }
+            }
+            if (plan.Rail != null)
+                foreach (RoadSubmission s in plan.Rail.Tracks.Submissions) { Place(s.Start); Place(s.End); }
+        }
+
         private IEnumerable<LayerApply> ApplySteps(ImportPlan plan)
         {
             bool water = _request!.Includes(Layer.Water) && (plan.Water?.HasSea == true || plan.Water?.HasInlandWater == true);
+            KeepJointsInUse(plan);
             if (plan.Terrain != null) yield return new LayerApply(Layer.Terrain, () => ApplyTerrain(plan.Terrain, water));
             if (water) yield return new LayerApply(Layer.Water, AfterFrames(SeaRefillDelayFrames, () => ApplySea(plan.Water!)));
             // Ground paint before anything stands on the ground; a Cancel drops the rest of it.
@@ -646,6 +693,7 @@ namespace WorldEngine.Mod.Import
                     surroundingsSizeMetres: _terrainWriter.SurroundingsSizeMetres(), smoothing: _smoothing)
                 {
                     DetailLevel = _detailLevel,
+                    RoadClasses = _roadClasses,
                     ForceInvalidShape = _forceInvalidShape,
                     TreeDensity = _treeDensity,
                     TreeSpecies = _selected.Contains(Layer.Trees) ? ReadTreeSpecies(latitude) : null,

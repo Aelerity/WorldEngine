@@ -496,6 +496,15 @@ namespace WorldEngine.Core.Tests
             long[] missing = tunnels.Where(w => !entries.ContainsKey(w.Id)).Select(w => w.Id).ToArray();
             Check(missing.Length == 0, "every " + name + " tunnel is in the report; missing: " + string.Join(", ", missing.Take(10)));
             Check(outcomes.All(e => e == null || e.Outcome == Outcome.Built || e.Reason.Length > 0), "every " + name + " tunnel not simply built has its reason");
+            // Review of 2026-12-01: "built" means built as a tunnel. A mapped tunnel that comes out at the ground or
+            // in a cut too shallow for the game to cover says so and is approximated (Tunnels.ReportCover).
+            string[] uncovered = outcomes.Where(e => e != null && e.Outcome == Outcome.Built && plan.Submissions.Any(s => s.Feature == e.Feature)
+                    && !plan.Submissions.Any(s => s.Feature == e.Feature && Math.Min(-s.StartElevationMetres, -s.EndElevationMetres) >= 8d - 1e-6
+                        && Math.Max(-s.StartElevationMetres, -s.EndElevationMetres) >= Tunnels.GameTunnelMetres - 1e-6))
+                .Select(e => e!.Feature).ToArray();
+            Check(uncovered.Length == 0, name + ": every tunnel reported built has a piece the game covers as a tunnel; not: " + string.Join(", ", uncovered.Take(5)));
+            Check(outcomes.All(e => e == null || !(e.Reason.Contains(Tunnels.OpenCutNote) || e.Reason.Contains(Tunnels.GroundNote)) || e.Outcome != Outcome.Built),
+                name + ": a tunnel built as an open cut or at the ground is not reported built");
             TransportWay[] sourceTunnels = plan.SourceDataset!.Ways.Where(w => Tunnels.IsMapped(w)
                 && RoadSelection.Classify(w.Semantics) is not (RoadSelection.WayKind.Path or RoadSelection.WayKind.NotARoad or RoadSelection.WayKind.NotInUse)).ToArray();
             string[] unaccounted = sourceTunnels.Where(w => !entries.TryGetValue(w.OsmWayId, out ReportEntry? e)
@@ -517,7 +526,7 @@ namespace WorldEngine.Core.Tests
             Check(low.Length == 0, name + ": every tunnel keeps the tunnel depth under the roads it passes beneath: " + string.Join(", ", low.Take(5).Select(Describe)));
             Check(timer.Elapsed.TotalSeconds < 30, name + ": planning terrain, water and main roads with bridges and tunnels takes under 30 s (" + timer.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s)");
             Console.WriteLine(name + " lowered pieces: " + cover + "; " + portals + "; " + above.Length + " roads passed under");
-            int checks = 14;
+            int checks = 16;
             if (place == TestPlaces.SanFrancisco) checks += StocktonTunnelReachesBothPortals(plan, terrain!);
             return PlaceSuites.Ran(TestPlaces.SuiteName(place), checks);
         }

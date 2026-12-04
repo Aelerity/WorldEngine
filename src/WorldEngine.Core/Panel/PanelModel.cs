@@ -27,7 +27,7 @@ namespace WorldEngine.Core.Panel
             ("area", new[] { "place", "scaleStepper" }),
             ("build", new[] { "layers" }),
             ("look", new[] { "treeDensity", "smoothing" }),
-            ("roads", new[] { "roadBuilder" }),
+            ("roads", new[] { "roadClasses", "roadBuilder" }),
             ("developer", new[] { "developer" }),
         };
 
@@ -67,6 +67,7 @@ namespace WorldEngine.Core.Panel
             ["layers"] = PanelTexts.LayersGroup,
             ["detailLevel"] = PanelTexts.DetailLevelGroup,
             ["treeDensity"] = PanelTexts.TreeDensityGroup,
+            ["roadClasses"] = PanelTexts.RoadClassesGroup,
             ["smoothing"] = PanelTexts.SmoothingGroup,
             ["goTo"] = PanelTexts.GoToGroup,
             ["goToBox"] = PanelTexts.GoToBox,
@@ -122,7 +123,7 @@ namespace WorldEngine.Core.Panel
                 State = state,
                 Sections = state == PanelState.Importing ? ImportingSections : state == PanelState.Finished ? FinishedSections : ChoosingSections,
                 AdvancedGroups = state == PanelState.ChoosingPlace && input.AdvancedOpen
-                    ? AdvancedFoldGroups.Where(g => roadBuilder || g.Id != "roads").Select(g => Group(g.Id, g.Sections, openGroups.Contains(g.Id))).ToArray()
+                    ? AdvancedFoldGroups.Select(g => Group(g.Id, roadBuilder ? g.Sections : g.Sections.Where(s => s != "roadBuilder").ToArray(), openGroups.Contains(g.Id))).ToArray()
                     : new PanelGroup[0],
                 Advanced = new PanelControl("toggleAdvanced", PanelTexts.Fold(input.AdvancedOpen, PanelTexts.AdvancedFold), true, input.AdvancedOpen),
                 PlaceLine = place ? PanelTexts.PlaceLine(input.PlaceName, input.Latitude, input.Longitude) : string.Empty,
@@ -156,6 +157,7 @@ namespace WorldEngine.Core.Panel
                     ? Checkbox("useRoadBuilder", PanelTexts.UseRoadBuilder, UsesRoadBuilder(input), idle && roadBuilderUsable, PanelTexts.RoadBuilderTooltip)
                     : new PanelControl("useRoadBuilder", string.Empty, false, visible: false),
                 RoadBuilderNote = roadBuilder && !roadBuilderUsable ? input.RoadBuilderReason : string.Empty,
+                RoadClasses = RoadClassChips(input.RoadClasses, idle, input.DetailLevel),
                 TreeDensities = Choices(input.TreeDensity, d => d.ToString(), idle, PanelTexts.TreeDensityTooltip),
                 Smoothings = Choices(input.Smoothing, s => s.ToString(), idle, PanelTexts.SmoothingTooltip),
                 Import = new PanelControl("import", PanelTexts.ImportButton, idle && place && layers.Count > 0 && !input.MapHasContent, tooltip: PanelTexts.ImportTooltip),
@@ -395,6 +397,17 @@ namespace WorldEngine.Core.Panel
 
         private static PanelControl Checkbox(string id, string text, bool isChecked, bool enabled, string tooltip) =>
             new PanelControl(id, PanelTexts.Checkbox(isChecked, text), enabled, isChecked, tooltip: tooltip);
+
+        /// <summary>The All chip, then one chip per road class; Local has nothing to add at Road Detail Main roads.</summary>
+        private static PanelControl[] RoadClassChips(RoadClasses chosen, bool idle, DetailLevel level)
+        {
+            bool all = RoadClassChoice.Text(chosen) == "All";
+            var chips = new List<PanelControl> { new PanelControl("All", PanelTexts.RoadClassesAll, idle, all, tooltip: PanelTexts.RoadClassesTooltip) };
+            foreach (RoadClasses one in RoadClassChoice.Each)
+                chips.Add(new PanelControl(one.ToString(), one.ToString(), idle && (one != RoadClasses.Local || level != DetailLevel.MainRoads),
+                    !all && (chosen & one) != 0, tooltip: PanelTexts.RoadClassesTooltip));
+            return chips.ToArray();
+        }
 
         private static PanelControl[] Choices<T>(T chosen, Func<T, string> label, bool enabled, string tooltip) where T : struct, Enum =>
             ((T[])Enum.GetValues(typeof(T))).Select(v => new PanelControl(v.ToString(), label(v), enabled, v.Equals(chosen), tooltip: tooltip)).ToArray();

@@ -195,6 +195,7 @@ namespace WorldEngine.Core.Panel
             }
             text.Append("Tree density: ").Append(s.TreeDensity).Append('\n')
                 .Append("Smoothing: ").Append(s.Smoothing).Append('\n')
+                .Append("Road classes: ").Append(Import.RoadClassChoice.Text(s.RoadClasses)).Append('\n')
                 .Append("World Engine version: ").Append(Known(s.ModVersion)).Append('\n')
                 .Append("Game version: ").Append(Known(input.GameVersion)).Append('\n');
             if (input.EnabledMods == null) text.Append("Enabled mods: unknown\n");

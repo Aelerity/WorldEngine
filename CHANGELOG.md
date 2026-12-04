@@ -1,5 +1,46 @@
 # Change log
 
+## 0.9.0-beta.3
+
+- Works with Cities: Skylines II 1.7.0. Earlier versions of the mod do not
+  load on it.
+- Very large maps keep their streets: the game now sizes its own road list,
+  so a map such as Surrey, British Columbia at 50% with Everything builds its
+  roads across the whole map.
+- Doubled roads are made one: the two sides of a divided street whose ends
+  were merged, and a service road drawn on top of a street, are built as one
+  road. A merged wide street keeps its width; only stretches too short for
+  it are narrower.
+- Fixed: a railway also mapped as a footpath took the place of the paths
+  around it (Volos); it is built as the railway only.
+- Fixed: a river with no way out of the map flooded the town below it
+  (Victoria, Seychelles). A steep mountain torrent squeezed between roads
+  for a long way is left dry instead of flooding the village (Taesch,
+  Zermatt).
+- Fixed: the terrain around the playable area was left flat on some coasts
+  (Newcastle, New South Wales) and on maps well below 100% scale.
+- Trial: trees and ground colours follow the climate more closely and use
+  the plants added in 1.7.0. Mountain places get the alpine terrain textures
+  and places around the Mediterranean Sea the Mediterranean ones.
+- Fixed: generating with the game paused. The roads came out far rougher,
+  because the game then judged them against stale water, and the Import
+  waited without end on its last step, the water check. An Import now sets a
+  paused game running, and the water check has a ten second limit.
+- Fixed: opening Photo Mode while the mod built roads stalled the Import for
+  good. It now carries on, with Photo Mode open or closed.
+- New under Advanced, Roads: "Road classes". Build all the roads in Road
+  Detail, or any mix of Highways, Arterials, Collectors and Local roads, and
+  fill in the rest yourself.
+- Much faster: roads, paths and rail are now handed to the game in one step
+  instead of piece by piece through its road tool. Building San Francisco's
+  roads took most of 23 minutes and now takes seconds; the whole city takes
+  about 6 minutes. Every planned piece is built, so none are left out as
+  refused; about the same share as before cannot be changed in a city
+  without Anarchy.
+- The report is more honest about tunnels and bridges: a mapped tunnel that
+  comes out as an open cut or at ground level says so, a bridge end left
+  raised at a dead end is listed, and a forced road keeps that label.
+
 ## 0.9.0-beta.2
 
 - Steep shores meet the water as a smooth line; the jagged steps along cliff

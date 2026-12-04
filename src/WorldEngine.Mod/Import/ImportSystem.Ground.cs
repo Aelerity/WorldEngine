@@ -18,6 +18,7 @@ namespace WorldEngine.Mod.Import
         private const int GroundReadbackFrames = 600;
 
         private GroundPaintWriter? _groundWriter;
+        private bool _groundSetsListed;
         private GroundPlan? _paintPlan;
         private int _groundStrips;
         private int _groundQueued;
@@ -28,9 +29,12 @@ namespace WorldEngine.Mod.Import
         {
             if (plan.PaintedTexels == 0) return true;
             _groundWriter ??= new GroundPaintWriter(World);
+            if (!_groundSetsListed) { _groundSetsListed = true; foreach (string line in _groundWriter.DescribeTerrainSets()) ImportLog.Write(line); }
             if (!ReferenceEquals(_paintPlan, plan))
             {
                 ForgetGround();
+                // The set of terrain textures the paint was planned for, before the slots are read.
+                ImportLog.Write(_groundWriter.UseTerrainSet(WorldEngine.Core.Ground.TerrainSets.PrefabName(plan.TerrainSet)));
                 string slots = _groundWriter.Prepare(plan);
                 _paintPlan = plan;
                 _groundStrips = GroundPaintWriter.Strips(plan);

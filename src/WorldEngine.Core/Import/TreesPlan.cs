@@ -76,8 +76,22 @@ namespace WorldEngine.Core.Import
         }
 
         /// <summary>The same trees with their classes decided, the request's seed for the species fields and the place's climate.</summary>
-        internal TreesPlan WithClasses(TreeClass[] classes, uint noiseSeed, TreeClimate? climate) =>
-            new TreesPlan(_x, _z, _seeds, _origins, WarmClimate, classes, noiseSeed, climate);
+        internal TreesPlan WithClasses(TreeClass[] classes, uint noiseSeed, TreeClimate? climate, MappedTrees? mapped = null)
+        {
+            var plan = new TreesPlan(_x, _z, _seeds, _origins, WarmClimate, classes, noiseSeed, climate);
+            if (mapped == null || mapped.IsEmpty) return plan;
+            // The genus OpenStreetMap names at each tree's place (an orchard's tree, a mapped street or park tree), TreeGenus + 1.
+            var genus = new byte[_x.Length];
+            for (int i = 0; i < genus.Length; i++)
+                if (classes[i] != TreeClass.Bush && mapped.GenusAt(_x[i], _z[i]) is TreeGenus g) genus[i] = (byte)((int)g + 1);
+            plan._mappedGenus = genus;
+            return plan;
+        }
+
+        private byte[]? _mappedGenus;
+
+        /// <summary>The genus OpenStreetMap names where the tree stands, or null: the species is then chosen by class and climate.</summary>
+        public TreeGenus? MappedGenus(int tree) => _mappedGenus == null || _mappedGenus[tree] == 0 ? (TreeGenus?)null : (TreeGenus)(_mappedGenus[tree] - 1);
 
         /// <summary>The place's climate zone and region, which weigh the species; null weighs them all alike.</summary>
         public TreeClimate? Climate { get; }
@@ -120,7 +134,12 @@ namespace WorldEngine.Core.Import
             Pools? pools = _pools;
             if (pools == null || !ReferenceEquals(pools.List, species))
                 _pools = pools = new Pools(species, species.Select(s => s.Class).ToArray(),
-                    species.Select(s => Climate?.Weight(s) ?? 1d).ToArray(), WarmClimate);
+                    species.Select(s => Climate?.Weight(s) ?? 1d).ToArray(), WarmClimate, species.Select(s => s.Genus).ToArray());
+            // A tree whose genus the map names takes a species of that genus when the game has one (not a bush).
+            // (An orchard of any other fruit or nut is TreeGenus.Other: the game's fruit trees without a genus of their own, its apple tree.)
+            if (MappedGenus(tree) is TreeGenus genus && pools.OfGenus(genus) is int[] of
+                && (genus == TreeGenus.Other ? of.Where(i => species[i].Class == TreeClass.Fruit).ToArray() : of) is int[] named && named.Length > 0)
+                return named[(int)(TreeScatter.Mix(_seeds[tree] ^ 0x1F83D9ABu) % (uint)named.Length)];
             return Pick(tree, pools);
         }
 
@@ -179,9 +198,23 @@ namespace WorldEngine.Core.Import
             private readonly double[][] _weights;
 
             /// <param name="key">The caller's list instance, to tell when the list changes.</param>
-            public Pools(object key, IReadOnlyList<TreeClass> list, double[] weights, bool warm)
+            private readonly Dictionary<TreeGenus, int[]>? _byGenus;
+
+            /// <summary>The list's trees (not bushes) of a genus; null when the list is known by class only.</summary>
+            public int[]? OfGenus(TreeGenus genus) => _byGenus == null ? null : _byGenus.TryGetValue(genus, out int[]? named) ? named : Array.Empty<int>();
+
+            /// <summary>
+            /// A species weighing less than this share of its pool's heaviest is not planted by climate at all: it stands
+            /// only where the map names it. A rare species still leads a stand somewhere, and a stand of cherry blossom
+            /// or cactus is seen from across the map (pink clumps in Davis, 2026-12-02).
+            /// </summary>
+            internal const double RareShare = 0.08;
+
+            public Pools(object key, IReadOnlyList<TreeClass> list, double[] weights, bool warm, TreeGenus[]? genera = null)
             {
                 List = key;
+                if (genera != null)
+                    _byGenus = Enumerable.Range(0, list.Count).Where(i => list[i] != TreeClass.Bush).GroupBy(i => genera[i]).ToDictionary(g => g.Key, g => g.ToArray());
                 int[] Of(params TreeClass[] classes) =>
                     Enumerable.Range(0, list.Count).Where(i => classes.Contains(list[i]) && (list[i] != TreeClass.Palm || warm)).ToArray();
                 int[] First(params int[][] options) => options.FirstOrDefault(o => o.Length > 0) ?? Enumerable.Range(0, list.Count).ToArray();
@@ -194,6 +227,12 @@ namespace WorldEngine.Core.Import
                 _byClass[(int)TreeClass.Conifer] = First(conifer, broadleaf, trees);
                 _byClass[(int)TreeClass.Fruit] = First(fruit, broadleaf, trees);
                 _byClass[(int)TreeClass.Bush] = First(bush, trees);
+                for (int k = 0; k < _byClass.Length; k++)
+                {
+                    int[] pool = _byClass[k];
+                    double heaviest = pool.Max(i => weights[i]);
+                    _byClass[k] = pool.Where(i => weights[i] >= heaviest * RareShare).ToArray();
+                }
                 // Weights normalised to a mean of 1 within each pool, so the stand softness means the same everywhere.
                 _weights = _byClass.Select(pool =>
                 {

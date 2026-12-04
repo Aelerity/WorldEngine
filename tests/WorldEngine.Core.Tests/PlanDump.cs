@@ -52,7 +52,7 @@ namespace WorldEngine.Core.Tests
                 .Single(p => p.Name == name);
             ISourceData recorded = TestPlaces.OpenRecording(place) ?? throw new Exception("no recording of " + name);
             RoadCatalogue catalogue = RoadsLayerTests.FixtureCatalogue();
-            var request = new ImportRequest(place.Latitude, place.Longitude, new[] { Layer.Terrain, Layer.Water, Layer.Roads }, place.MapSizeMetres)
+            var request = new ImportRequest(place.Latitude, place.Longitude, new[] { Layer.Terrain, Layer.Water, Layer.Roads, Layer.Rail, Layer.Paths }, place.MapSizeMetres)
             {
                 RoadCatalogue = catalogue,
                 DetailLevel = DetailLevel.Everything,
@@ -73,6 +73,15 @@ namespace WorldEngine.Core.Tests
                     F(s.Start.X), F(s.Start.Z), F(s.End.X), F(s.End.Z), s.StartEndpoint, s.EndEndpoint, at[s.StartEndpoint].ToString(CultureInfo.InvariantCulture), at[s.EndEndpoint].ToString(CultureInfo.InvariantCulture),
                     F(s.StartElevationMetres), F(s.EndElevationMetres), F(s.Control1.X), F(s.Control1.Z), F(s.Control2.X), F(s.Control2.Z), F(s.StartHeightMetres), F(s.EndHeightMetres))).Append('\n');
             File.WriteAllText(Path.Combine(folder, "pieces.tsv"), sb.ToString(), new UTF8Encoding(false));
+            // The path pieces too (paths.tsv): where a path is lowered or raised, and how far.
+            if (result.Plan.Paths?.Network is RoadsPlan paths)
+            {
+                var pb = new StringBuilder("piece\tfeature\tlevel\tprefab\tsx\tsz\tex\tez\tselev\teelev\tsh\teh\n");
+                foreach (RoadSubmission s in paths.Submissions)
+                    pb.Append(string.Join("\t", s.PieceId, s.Feature.Replace('\t', ' '), s.Level.ToString(CultureInfo.InvariantCulture), s.PrefabId, F(s.Start.X), F(s.Start.Z), F(s.End.X), F(s.End.Z),
+                        F(s.StartElevationMetres), F(s.EndElevationMetres), F(s.StartHeightMetres), F(s.EndHeightMetres))).Append('\n');
+                File.WriteAllText(Path.Combine(folder, "paths.tsv"), pb.ToString(), new UTF8Encoding(false));
+            }
             var rb = new StringBuilder();
             foreach (ReportEntry e in report.Entries)
                 rb.Append(e.Outcome).Append('\t').Append(e.Feature.Replace('\t', ' ')).Append('\t').Append(e.Reason.Replace('\t', ' ').Replace('\n', ' ')).Append('\n');
@@ -81,6 +90,7 @@ namespace WorldEngine.Core.Tests
             foreach (RoadClearanceConflict c in plan.ClearanceConflicts)
                 cb.Append(string.Join("\t", c.Upper.Feature, c.Lower.Feature, F(c.At.X), F(c.At.Z), F(c.GapMetres), F(c.ClearanceMetres))).Append('\n');
             File.WriteAllText(Path.Combine(folder, "conflicts.tsv"), cb.ToString(), new UTF8Encoding(false));
+            foreach (string note in report.Notes) Console.WriteLine("note: " + (note.Length > 6000 ? note.Substring(0, 6000) + "..." : note));
             Console.WriteLine("dumped " + plan.Submissions.Count + " pieces, " + report.Entries.Count + " entries; bridges " + plan.BridgesPlanned + "/" + plan.BridgesSkipped
                 + " tunnels " + plan.TunnelsPlanned + "/" + plan.TunnelsSkipped + "; clearance conflicts " + plan.ClearanceConflicts.Count);
             return 0;

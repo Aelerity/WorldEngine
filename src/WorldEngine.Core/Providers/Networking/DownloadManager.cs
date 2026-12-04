@@ -325,6 +325,13 @@ try{return await AwaitWithCancellation(lazy.Value,callerToken).ConfigureAwait(fa
                         var status=response.StatusCode;
                         if(status==HttpStatusCode.OK||(status==HttpStatusCode.PartialContent&&msg.Headers.Contains("Range")))
                         {
+                            // A public Overpass server whose database is down answers 200 with an HTML error page:
+                            // that is a failed try (the next server is asked), never data to keep in the cache.
+                            if(request.Servers.Count>0&&string.Equals(response.Content.Headers.ContentType?.MediaType,"text/html",StringComparison.OrdinalIgnoreCase))
+                            {
+                                _health.ReportFailure(p.ProviderId,ProviderFailureSignal.TransientHttp);
+                                return Retry(AcquisitionFailureKind.TransientNetwork,"the server answered with an error page instead of map data",status,TimeSpan.FromMilliseconds(250*attempt));
+                            }
                             if(response.Content.Headers.ContentLength.HasValue&&response.Content.Headers.ContentLength.Value>p.RateLimitPolicy.MaximumResponseBytes)
                                 return Final(AcquisitionResult.Failed(request.Identity,attempt,status,new AcquisitionFailure(AcquisitionFailureKind.ResponseTooLarge,"Response exceeds configured maximum size."),recovered),"answer too large",DownloadAttemptStage.Failed);
                             using(var bodyCts=CancellationTokenSource.CreateLinkedTokenSource(ct))

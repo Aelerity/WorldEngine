@@ -34,7 +34,10 @@ namespace WorldEngine.Core.Ground
         Wetland,
 
         /// <summary>Cropland with no field boundaries in the data (or a field too small or too large to be one): one calm look.</summary>
-        Cropland
+        Cropland,
+
+        /// <summary>Built-up land in a place on the arid set, painted only under trial (<see cref="GroundPaintTable.AridTown"/>).</summary>
+        Town
     }
 
     /// <summary>One class's paint: the game's paint slot (1 to 4) and how strongly it is painted (1 to 255).</summary>
@@ -79,8 +82,28 @@ namespace WorldEngine.Core.Ground
             { GroundClass.Wetland, new GroundPaint(ForestFloorSlot, 255) }
         };
 
+        /// <summary>
+        /// Under trial (experiments.txt "aridtown=slot:weight", 2026-12-03; null = off until the owner has seen it): the
+        /// paint of built-up land on the arid set, whose own ground showed strong orange over the whole of Phoenix.
+        /// </summary>
+        public static GroundPaint? AridTown;
+
         /// <summary>The paint of a class, or null for a class left to the game (green fields, bare rock, towns, lawns).</summary>
         public static GroundPaint? For(GroundClass kind) => Paints.TryGetValue(kind, out GroundPaint? paint) ? paint : null;
+
+        /// <summary>
+        /// The paint of a class on a set of terrain textures (<see cref="TerrainSet"/>). The slots do not show the same
+        /// thing in every set: the arid set's own ground is dry grass and its slot 1 a greener grass, so dry grassland
+        /// and unbounded cropland are left to the ground there; the alpine set's slot 3 is gravel, not soil, so
+        /// ploughed fields are left to the ground. Elsewhere as on the temperate set.
+        /// </summary>
+        public static GroundPaint? For(GroundClass kind, TerrainSet set)
+        {
+            if (kind == GroundClass.Town) return set == TerrainSet.Arid ? AridTown : null;
+            if (set == TerrainSet.Arid && (kind == GroundClass.DryGrass || kind == GroundClass.Cropland)) return null;
+            if (set == TerrainSet.Alpine && kind == GroundClass.FarmlandPloughed) return null;
+            return For(kind);
+        }
 
         /// <summary>True for cropland of any look.</summary>
         public static bool IsFarmland(GroundClass kind) =>

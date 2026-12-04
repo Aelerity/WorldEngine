@@ -59,7 +59,20 @@ namespace WorldEngine.Core.Trees
         Spruce,
         Pine,
         FlowerBush,
-        Bush
+        Bush,
+        // The game's update of 2 December 2026 (Alpine, Arid, Mediterranean and Tropical plants).
+        Palm,
+        Cactus,
+        Succulent,
+        Bamboo,
+        Eucalyptus,
+        Fig,
+        CabbageTree,
+        Olive,
+        Cherry,
+        Cypress,
+        StonePine,
+        Maple
     }
 
     /// <summary>A part of the world the game's species and the Import's places are sorted into.</summary>
@@ -86,6 +99,8 @@ namespace WorldEngine.Core.Trees
         private static readonly (string Part, TreeClass Class)[] Classes =
         {
             ("Bush", TreeClass.Bush), ("Shrub", TreeClass.Bush), ("Hedge", TreeClass.Bush),
+            // An ornamental cherry is a park and street tree, not an orchard's.
+            ("CherryBlossom", TreeClass.Broadleaf),
             ("Palm", TreeClass.Palm),
             ("Spruce", TreeClass.Conifer), ("Pine", TreeClass.Conifer), ("Fir", TreeClass.Conifer), ("Larch", TreeClass.Conifer),
             ("Cedar", TreeClass.Conifer), ("Cypress", TreeClass.Conifer), ("Juniper", TreeClass.Conifer), ("Hemlock", TreeClass.Conifer),
@@ -98,6 +113,11 @@ namespace WorldEngine.Core.Trees
         /// <summary>Name parts per genus, checked in order; the first match wins. Bushes are told apart only as flowering or green.</summary>
         private static readonly (string Part, TreeGenus Genus)[] Genera =
         {
+            ("Palm", TreeGenus.Palm), ("Cactus", TreeGenus.Cactus), ("Saguaro", TreeGenus.Cactus), ("PricklyPear", TreeGenus.Cactus),
+            ("Agave", TreeGenus.Succulent), ("Yucca", TreeGenus.Succulent), ("Bamboo", TreeGenus.Bamboo),
+            ("Gum", TreeGenus.Eucalyptus), ("Eucalyptus", TreeGenus.Eucalyptus), ("Fig", TreeGenus.Fig), ("Cabbage", TreeGenus.CabbageTree),
+            ("Olive", TreeGenus.Olive), ("Cherry", TreeGenus.Cherry), ("Cypress", TreeGenus.Cypress), ("StonePine", TreeGenus.StonePine),
+            ("Maple", TreeGenus.Maple),
             ("Oak", TreeGenus.Oak), ("Birch", TreeGenus.Birch), ("Alder", TreeGenus.Alder), ("Chestnut", TreeGenus.Chestnut),
             ("Poplar", TreeGenus.Poplar), ("Aspen", TreeGenus.Poplar), ("Hickory", TreeGenus.Hickory), ("Linden", TreeGenus.Linden),
             ("Lime", TreeGenus.Linden), ("Plane", TreeGenus.Plane), ("Sycamore", TreeGenus.Plane),
@@ -116,7 +136,10 @@ namespace WorldEngine.Core.Trees
 
         public static TreeGenus GenusOf(string name, TreeClass kind)
         {
-            if (kind == TreeClass.Bush) return Has(name, "Flower") ? TreeGenus.FlowerBush : TreeGenus.Bush;
+            // Desert bushes (agave, barrel cactus, prickly pear) are told from the green and flowering ones: they belong to dry places only.
+            if (kind == TreeClass.Bush)
+                return Has(name, "Cactus") || Has(name, "PricklyPear") ? TreeGenus.Cactus : Has(name, "Agave") || Has(name, "Yucca") ? TreeGenus.Succulent
+                    : Has(name, "Flower") ? TreeGenus.FlowerBush : TreeGenus.Bush;
             foreach ((string part, TreeGenus genus) in Genera)
                 if (Has(name, part)) return genus;
             return TreeGenus.Other;
@@ -125,10 +148,17 @@ namespace WorldEngine.Core.Trees
         /// <summary>EU_ or "European" names are modelled on Europe, NA_ or "American" names on North America.</summary>
         public static TreeRegion RegionOf(string name)
         {
+            // The plants of game 1.7.0 carry no prefix: those of the Mediterranean basin count as Europe's, the desert plants as North America's.
+            foreach (string part in new[] { "Cypress", "StonePine", "Olive", "Fig" }) if (Has(name, part)) return TreeRegion.Europe;
+            foreach (string part in new[] { "Saguaro", "Cactus", "PricklyPear", "Agave", "Yucca" }) if (Has(name, part)) return TreeRegion.NorthAmerica;
             if (name.StartsWith("EU_", StringComparison.OrdinalIgnoreCase) || Has(name, "European")) return TreeRegion.Europe;
             if (name.StartsWith("NA_", StringComparison.OrdinalIgnoreCase) || Has(name, "American")) return TreeRegion.NorthAmerica;
             return TreeRegion.Other;
         }
+
+        /// <summary>True for the needle trees among the genera.</summary>
+        public static bool IsConifer(TreeGenus genus) =>
+            genus == TreeGenus.Spruce || genus == TreeGenus.Pine || genus == TreeGenus.Cypress || genus == TreeGenus.StonePine;
 
         private static bool Has(string name, string part) => name.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
     }

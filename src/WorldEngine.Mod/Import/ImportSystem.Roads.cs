@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using WorldEngine.Core.Import;
@@ -63,6 +64,7 @@ namespace WorldEngine.Mod.Import
         private bool StepRoads(RoadsPlan plan)
         {
             if (plan.Submissions.Count == 0) return Done();
+            if (ImportExperiments.RoadsPermanent) return StepPermanentRoads(plan);
             _roads ??= World.GetOrCreateSystemManaged<RoadSubmissionSystem>();
 
             if (!_roadsStarted)
@@ -155,6 +157,75 @@ namespace WorldEngine.Mod.Import
             _roadsWait = 0;
             _roadsStarted = false;
             return true;
+        }
+
+        private PermanentRoadSystem? _permanentRoads;
+        /// <summary>The plan being applied: its tracks and paths are built in one frame with the roads.</summary>
+        private ImportPlan? _alongPlan;
+        private bool _permanentStarted;
+
+        /// <summary>The experiment for another network (paths, tracks): its pieces as permanent definitions; true when done.</summary>
+        private bool StepPermanentNetwork(RoadsPlan network, Layer layer, string what)
+        {
+            _permanentRoads ??= World.GetOrCreateSystemManaged<PermanentRoadSystem>();
+            if (!_permanentStarted && _permanentRoads.BuiltAlong(what, out string together))
+            {
+                _report = _report!.WithNote(layer, together);
+                return true;
+            }
+            if (!_permanentStarted)
+            {
+                if (_permanentRoads.IsBusy) return false;
+                try
+                {
+                    _permanentRoads.Begin(network.Submissions, ImportExperiments.PermanentPerFrame, what);
+                    _permanentStarted = true;
+                }
+                catch (Exception ex)
+                {
+                    Mod.Log.Error("WorldEngine permanent " + what + " failed: " + ex);
+                    _report = _report!.WithLayerNotApplied(layer, ex.Message);
+                    return true;
+                }
+            }
+            ShowProgress(_permanentRoads.Progress);
+            ShowStepShare(_permanentRoads.Share);
+            if (_permanentRoads.IsBusy) return false;
+            _permanentStarted = false;
+            _report = _report!.WithNote(layer, _permanentRoads.Result);
+            return true;
+        }
+
+        /// <summary>The experiment roads=permanent: every planned piece as a permanent definition, no preview.</summary>
+        private bool StepPermanentRoads(RoadsPlan plan)
+        {
+            _permanentRoads ??= World.GetOrCreateSystemManaged<PermanentRoadSystem>();
+            if (!_roadsStarted)
+            {
+                if (_roadsWait++ < FramesAfterTerrain) return false;
+                try
+                {
+                    // The tracks and paths this Import will build go to the game in the same frame as the roads.
+                    var along = new List<(string, IReadOnlyList<RoadSubmission>)>();
+                    if (ImportExperiments.RailPermanent && _alongPlan?.Rail != null) along.Add(("rail", _alongPlan.Rail.Tracks.Submissions));
+                    if (ImportExperiments.PathsPermanent && _alongPlan?.Paths != null) along.Add(("paths", _alongPlan.Paths.Network.Submissions));
+                    _permanentRoads.Begin(plan.Submissions, ImportExperiments.PermanentPerFrame, "roads", ImportExperiments.NarrowOverlaps ? plan.NarrowForShape : (Func<RoadSubmission, RoadSubmission?>?)null, along);
+                    _roadsStarted = true;
+                }
+                catch (Exception ex)
+                {
+                    Mod.Log.Error("WorldEngine permanent roads failed: " + ex);
+                    _report = _report!.WithLayerNotApplied(Layer.Roads, ex.Message);
+                    return Done();
+                }
+            }
+            ShowProgress(_permanentRoads.Progress);
+            ShowStepShare(_permanentRoads.Share);
+            if (_permanentRoads.IsBusy) return false;
+            _report = _report!.WithNote(Layer.Roads, _permanentRoads.Result);
+            try { ImportLog.Write(RoadGroundCheck.Line(World)); }
+            catch (Exception ex) { ImportLog.Write("road ground check failed: " + ex.Message); }
+            return Done();
         }
     }
 }

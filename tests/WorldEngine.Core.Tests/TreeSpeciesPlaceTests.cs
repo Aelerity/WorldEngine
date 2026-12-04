@@ -110,7 +110,16 @@ namespace WorldEngine.Core.Tests
             Console.WriteLine("  Innsbruck 300 m windows: leading species share " + lead.ToString("0.00") + ", " + distinct + " different leaders");
             Check(full.Count > 200 && lead > 0.4, "species grow in stands: the leading species averages " + lead.ToString("0.00") + " of a 300 m window");
             Check(distinct >= 8, "different stands have different species: " + distinct + " leaders");
-            Check(Enumerable.Range(0, InnsbruckSpecies.Count).All(s => species.Contains(s)), "every species of the list appears");
+            // Every species appears but those the climate makes rare (under 8% of the heaviest of their class): they stand only where the map names them.
+            double Weight(int s) => trees.Climate?.Weight(InnsbruckSpecies[s]) ?? 1d;
+            bool Rare(int s) => Weight(s) < 0.08 * Enumerable.Range(0, InnsbruckSpecies.Count).Where(o => (InnsbruckSpecies[o].Class == TreeClass.Bush) == (InnsbruckSpecies[s].Class == TreeClass.Bush)
+                && (InnsbruckSpecies[o].Class == TreeClass.Conifer) == (InnsbruckSpecies[s].Class == TreeClass.Conifer) && (InnsbruckSpecies[o].Class == TreeClass.Fruit) == (InnsbruckSpecies[s].Class == TreeClass.Fruit)).Max(Weight);
+            var seen = new HashSet<int>(species);
+            string missing = string.Join(", ", Enumerable.Range(0, InnsbruckSpecies.Count).Where(s => !seen.Contains(s) && !Rare(s)).Select(s => InnsbruckSpecies[s].Name + " (" + Weight(s).ToString("0.##") + ")"));
+            string rarePlanted = string.Join(", ", Enumerable.Range(0, InnsbruckSpecies.Count).Where(s => seen.Contains(s) && Rare(s) && InnsbruckSpecies[s].Class != TreeClass.Palm).Select(s => InnsbruckSpecies[s].Name + " (" + Weight(s).ToString("0.##") + ")"));
+            Console.WriteLine("  Innsbruck species left out as rare: " + string.Join(", ", Enumerable.Range(0, InnsbruckSpecies.Count).Where(Rare).Select(s => InnsbruckSpecies[s].Name)));
+            Check(missing.Length == 0, "every species of the list that is not rare in the climate appears; missing: " + missing);
+            Check(rarePlanted.Length == 0, "no species rare in the climate is planted: " + rarePlanted);
             return 3;
         }
 

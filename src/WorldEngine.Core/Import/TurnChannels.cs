@@ -59,6 +59,10 @@ namespace WorldEngine.Core.Import
                 // Each end lies on a through road (two pieces that are not themselves links): removing the
                 // channel leaves no dead end and strands no other link.
                 if (tips.Any(t => ends[t].Count(s => !own.Contains(s) && !(facts.TryGetValue(s.SourceId, out CarriagewayFacts? g) && g.Link)) < 2)) continue;
+                // Another road joins the channel along its way (a driveway off a slip road): the channel is that road's
+                // only way out, so it stays (2026-12-02: 3rd Street at Lane Street in San Francisco, where the service
+                // road was left as a dead end lying on 3rd Street).
+                if (channel.SelectMany(s => new[] { s.StartEndpoint, s.EndEndpoint }).Where(id => !tips.Contains(id)).Any(id => ends[id].Any(s => !own.Contains(s)))) continue;
                 RoadPoint[] samples = channel.SelectMany(s => Enumerable.Range(0, 9).Select(i => Evaluate(s, i / 8d))).ToArray();
                 bool bypasses = Reachable(from, own, ends, oneWay, restrictedJunctions, viaWays, backwards: false)
                     .Where(id => !tips.Contains(id) && ends[id].Count(s => !own.Contains(s)) >= 3)

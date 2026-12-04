@@ -71,6 +71,78 @@ namespace WorldEngine.Core.Import
         High
     }
 
+    /// <summary>
+    /// The road classes an Import builds, on top of the Detail level (a player's request: lay out the
+    /// freeways and fill in the rest by hand). A road is built when the Detail level includes it and its
+    /// class is chosen here.
+    /// </summary>
+    [Flags]
+    public enum RoadClasses
+    {
+        None = 0,
+
+        /// <summary>Motorways and trunk roads and their links.</summary>
+        Highways = 1,
+
+        /// <summary>Primary and secondary roads and their links.</summary>
+        Arterials = 2,
+
+        /// <summary>Tertiary roads and their links.</summary>
+        Collectors = 4,
+
+        /// <summary>Every other road the Detail level includes: streets, service roads, tracks.</summary>
+        Local = 8,
+
+        All = Highways | Arterials | Collectors | Local
+    }
+
+    /// <summary>The panel's choice of road classes: All, or any combination of the four.</summary>
+    public static class RoadClassChoice
+    {
+        /// <summary>The four classes, in the order the panel shows them.</summary>
+        public static readonly IReadOnlyList<RoadClasses> Each = new[] { RoadClasses.Highways, RoadClasses.Arterials, RoadClasses.Collectors, RoadClasses.Local };
+
+        /// <summary>"All", or the chosen classes' names joined by commas; the settings file and the reports use it.</summary>
+        public static string Text(RoadClasses classes) =>
+            Normal(classes) == RoadClasses.All ? "All" : string.Join(", ", Each.Where(c => (classes & c) != 0));
+
+        /// <summary>Reads <see cref="Text"/> back; false for anything else.</summary>
+        public static bool TryParse(string? text, out RoadClasses classes)
+        {
+            classes = RoadClasses.None;
+            if (text == null) return false;
+            if (text.Trim() == "All") { classes = RoadClasses.All; return true; }
+            foreach (string part in text.Split(','))
+            {
+                RoadClasses one = Each.FirstOrDefault(c => c.ToString() == part.Trim());
+                if (one == RoadClasses.None) { classes = RoadClasses.None; return false; }
+                classes |= one;
+            }
+            return classes != RoadClasses.None;
+        }
+
+        /// <summary>
+        /// The choice after the player presses a chip: "All" chooses everything; a class pressed while
+        /// All is chosen starts a combination with that class alone; otherwise it is added or taken out,
+        /// and taking out the last one goes back to All.
+        /// </summary>
+        public static RoadClasses Toggle(RoadClasses current, string chip)
+        {
+            current = Normal(current);
+            RoadClasses one = Each.FirstOrDefault(c => c.ToString() == chip);
+            if (chip == "All") return RoadClasses.All;
+            if (one == RoadClasses.None) return current;
+            if (current == RoadClasses.All) return one;
+            return Normal(current ^ one);
+        }
+
+        private static RoadClasses Normal(RoadClasses classes)
+        {
+            classes &= RoadClasses.All;
+            return classes == RoadClasses.None ? RoadClasses.All : classes;
+        }
+    }
+
     /// <summary>How much of the real road network an Import includes.</summary>
     public enum DetailLevel
     {
@@ -155,6 +227,9 @@ namespace WorldEngine.Core.Import
         public RoadCatalogue? RoadCatalogue { get; set; }
 
         public DetailLevel DetailLevel { get; set; } = DetailLevel.Streets;
+
+        /// <summary>Which road classes are built, of the roads the Detail level includes.</summary>
+        public RoadClasses RoadClasses { get; set; } = RoadClasses.All;
 
         /// <summary>
         /// Whether roads the game refuses as an invalid shape (its outline folds back on itself seen

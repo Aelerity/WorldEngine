@@ -23,6 +23,7 @@ namespace WorldEngine.Core.Tests
             checks += PathTypesAreChosenByWhatTheyCarry();
             checks += await PathsJoinTheRoadsTheyMeet();
             checks += await PathsCrossTracksAtGrade();
+            checks += await ARailwayAlsoMappedAsAFootwayIsBuiltAsTheRailway();
             checks += await WalkersGetFootpathsAndSharedPaths();
             checks += await PathsBesideARoadAreItsSidewalk();
             checks += await PathsFollowTheDetailLevel();
@@ -211,6 +212,29 @@ namespace WorldEngine.Core.Tests
             Check(siding.Length > 0 && !paths.Attachments.Any(a => siding.Any(s => s.StartEndpoint == a.Endpoint || s.EndEndpoint == a.Endpoint))
                 && siding.All(s => Math.Abs(s.End.Z + 115) < 0.5 || Math.Abs(s.Start.Z + 115) < 0.5),
                 "a footway ending near the track without a shared node stays where it is: " + string.Join(", ", siding.Select(s => s.ToString())));
+            return 3;
+        }
+
+        /// <summary>
+        /// Volos, 2026-12-03: the Volos - Milies heritage railway is tagged railway=narrow_gauge and
+        /// highway=footway on one way. It is built as the railway, the footway is skipped with that
+        /// reason, and the other paths of the map are still planned (they were all lost).
+        /// </summary>
+        private static async Task<int> ARailwayAlsoMappedAsAFootwayIsBuiltAsTheRailway()
+        {
+            ImportResult result = await new RoadsCleanupTests.SyntheticOsm()
+                .Node(1, -300, 0).Node(2, 0, 0).Node(3, 300, 0)
+                .Node(51, -300, -100).Node(52, 0, -100).Node(53, 300, -100)
+                .Way(1, new[] { ("highway", "residential"), ("name", "Main Street") }, 1, 2, 3)
+                .Way(50, new[] { ("railway", "rail"), ("highway", "footway"), ("name", "Heritage Line") }, 51, 52, 53)
+                .Way(60, new[] { ("highway", "footway"), ("name", "Station Walk") }, 52, 2)
+                .PlanLayersAsync(DetailLevel.Streets, Layer.Roads, Layer.Rail, Layer.Paths);
+            PathsPlan paths = result.Plan.Paths ?? throw new Exception("paths were not planned: " + Reasons(result));
+            Check(result.Plan.Rail != null && result.Plan.Rail.Tracks.Submissions.Any(s => s.SourceId == "osm:way:50"), "the way is built as the railway");
+            Check(paths.Network.Submissions.Any(s => s.SourceId == "osm:way:60") && paths.Network.Submissions.All(s => s.SourceId != "osm:way:50"),
+                "the other paths are planned and the railway is not also a path: " + string.Join(", ", paths.Network.Submissions.Select(s => s.SourceId)));
+            Check(result.Report.Layers.Single(l => l.Layer == Layer.Paths).Entries.Any(e => e.Outcome == Outcome.Skipped && e.Reason.Contains("also mapped as a railway or road")),
+                "the footway on the railway is reported as skipped with its reason: " + Reasons(result));
             return 3;
         }
 

@@ -39,7 +39,7 @@ namespace WorldEngine.Core.Ground
         /// <param name="stripMetres">Strip spacing in CS2 metres.</param>
         /// <param name="seed">The place's seed, for the wobble and the tone variation.</param>
         public static byte[] Paint(byte[] classes, int n, GroundFields fields, float[]? fade, int texels, double mapSize,
-            Func<double, double, bool>? isWater, double stripMetres, uint seed, CancellationToken token)
+            Func<double, double, bool>? isWater, double stripMetres, uint seed, CancellationToken token, TerrainSet set = TerrainSet.Temperate)
         {
             int kinds = Enum.GetValues(typeof(GroundClass)).Length;
             var slotOf = new int[kinds];
@@ -47,7 +47,7 @@ namespace WorldEngine.Core.Ground
             var strips = new bool[kinds];
             for (int k = 0; k < kinds; k++)
             {
-                GroundPaint? paint = GroundPaintTable.For((GroundClass)k);
+                GroundPaint? paint = GroundPaintTable.For((GroundClass)k, set);
                 if (paint == null) continue;
                 slotOf[k] = paint.Slot;
                 weightOf[k] = paint.Weight / 255f;

@@ -169,15 +169,15 @@ namespace WorldEngine.Core.Tests
         }
 
         /// <summary>
-        /// Ticket #95: the beta reads 0.9.0-beta.2 in the panel (the Mod passes its informational
+        /// Ticket #95: the beta reads 0.9.0-beta.3 in the panel (the Mod passes its informational
         /// version, with the commit after "+") and in what the mod tells the services it downloads
         /// from; the short credits line names every source of the full credits.
         /// </summary>
         private static void TheBetaVersion()
         {
-            Check(View(new PanelInput { ModVersion = "0.9.0-beta.2+1a2b3c4d" }).VersionLine == "Version 0.9.0-beta.2+1a2b3c4d", "version: the panel shows the beta version");
-            Check(ClientIdentity.Version == "0.9.0-beta.2", "version: the version Core sends: " + ClientIdentity.Version);
-            Check(ClientIdentity.UserAgent == "WorldEngine-CS2-mod/0.9.0-beta.2 (Cities: Skylines II map importer)", "version: the User-Agent: " + ClientIdentity.UserAgent);
+            Check(View(new PanelInput { ModVersion = "0.9.0-beta.3+1a2b3c4d" }).VersionLine == "Version 0.9.0-beta.3+1a2b3c4d", "version: the panel shows the beta version");
+            Check(ClientIdentity.Version == "0.9.0-beta.3", "version: the version Core sends: " + ClientIdentity.Version);
+            Check(ClientIdentity.UserAgent == "WorldEngine-CS2-mod/0.9.0-beta.3 (Cities: Skylines II map importer)", "version: the User-Agent: " + ClientIdentity.UserAgent);
             string line = View(new PanelInput()).Texts["showCredits"];
             Check(new[] { "OpenStreetMap", "OpenFreeMap", "ESA WorldCover", "USGS", "Copernicus", "NASA POWER", "Beck et al." }.All(line.Contains),
                 "version: the short credits line names every source: " + line);
@@ -204,7 +204,24 @@ namespace WorldEngine.Core.Tests
             Check(Parts("build") == "layers", "advanced: What to build holds the Layers: " + Parts("build"));
             Check(Parts("look") == "treeDensity,smoothing", "advanced: Look holds tree density and terrain smoothing: " + Parts("look"));
             Check(groups.AdvancedGroups.All(g => !g.Sections.Contains("goTo")), "advanced: no Go to; it is only on the finished screen (ticket #96)");
-            Check(Parts("roads") == "roadBuilder", "advanced: Roads holds Road Builder roads: " + Parts("roads"));
+            Check(Parts("roads") == "roadClasses,roadBuilder", "advanced: Roads holds the road classes and Road Builder roads: " + Parts("roads"));
+            // A player's request: only the freeways, to fill in the rest by hand. All, or any combination of the four classes.
+            string Chips(PanelInput input) => string.Join("|", View(input).RoadClasses.Select(c => c.Label + (c.Checked ? "*" : "") + (c.Enabled ? "" : "-")));
+            Check(Chips(new PanelInput()) == "All*|Highways|Arterials|Collectors|Local", "road classes: All by default: " + Chips(new PanelInput()));
+            Check(Chips(new PanelInput { RoadClasses = RoadClasses.Highways | RoadClasses.Collectors }) == "All|Highways*|Arterials|Collectors*|Local",
+                "road classes: a combination marks its classes, not All");
+            Check(Chips(new PanelInput { DetailLevel = DetailLevel.MainRoads }) == "All*|Highways|Arterials|Collectors|Local-", "road classes: Local is greyed out at Main roads");
+            Check(RoadClassChoice.Toggle(RoadClasses.All, "Highways") == RoadClasses.Highways, "road classes: a class pressed at All starts a combination with it alone");
+            Check(RoadClassChoice.Toggle(RoadClasses.Highways, "Arterials") == (RoadClasses.Highways | RoadClasses.Arterials), "road classes: a second class is added");
+            Check(RoadClassChoice.Toggle(RoadClasses.Highways | RoadClasses.Arterials, "Highways") == RoadClasses.Arterials, "road classes: a chosen class is taken out");
+            Check(RoadClassChoice.Toggle(RoadClasses.Arterials, "Arterials") == RoadClasses.All, "road classes: taking out the last class goes back to All");
+            Check(RoadClassChoice.Toggle(RoadClasses.Local, "All") == RoadClasses.All && RoadClassChoice.Toggle(RoadClasses.Local, "Nonsense") == RoadClasses.Local, "road classes: All, and an unknown chip");
+            Check(RoadClassChoice.Text(RoadClasses.All) == "All" && RoadClassChoice.Text(RoadClasses.Highways | RoadClasses.Local) == "Highways, Local", "road classes: as text");
+            Check(RoadClassChoice.TryParse("Highways,Local", out RoadClasses read) && read == (RoadClasses.Highways | RoadClasses.Local) && RoadClassChoice.TryParse("All", out read) && read == RoadClasses.All
+                && !RoadClassChoice.TryParse("Highways,Motorways", out _) && !RoadClassChoice.TryParse("", out _), "road classes: text read back");
+            Check(RoadSelection.ClassOf("motorway_link") == RoadClasses.Highways && RoadSelection.ClassOf("trunk") == RoadClasses.Highways && RoadSelection.ClassOf("primary") == RoadClasses.Arterials
+                && RoadSelection.ClassOf("secondary_link") == RoadClasses.Arterials && RoadSelection.ClassOf("tertiary") == RoadClasses.Collectors
+                && RoadSelection.ClassOf("residential") == RoadClasses.Local && RoadSelection.ClassOf("service") == RoadClasses.Local, "road classes: the class of each road type");
             Check(Parts("developer") == "developer", "advanced: Developer holds the testing switches, not Go to: " + Parts("developer"));
             Check(groups.AdvancedGroups.All(g => g.Toggle.Checked && g.Toggle.Label.StartsWith("- ")), "advanced: an open group is marked open");
             Check(View(new PanelInput { OpenGroups = new[] { "area" } }).AdvancedGroups.Count == 0, "advanced: an open group is hidden while the fold is closed");
@@ -274,7 +291,7 @@ namespace WorldEngine.Core.Tests
                 && defaults.TreeDensity == TreeDensity.Medium && defaults.Smoothing == Smoothing.Light && !defaults.WantRoadBuilder, "settings: the player defaults");
             string text = defaults.ToText();
             Check(text == "# World Engine panel settings. The place and the Scale are not saved.\n"
-                + "detailLevel=Streets\nlayersOff=\ntreeDensity=Medium\nsmoothing=Light\nuseRoadBuilder=false\nforceInvalidShape=true\nrecheckBuiltRoads=true\ndiagnosticTables=false\n",
+                + "detailLevel=Streets\nlayersOff=\ntreeDensity=Medium\nsmoothing=Light\nuseRoadBuilder=false\nforceInvalidShape=true\nrecheckBuiltRoads=true\ndiagnosticTables=false\nroadClasses=All\n",
                 "settings: the defaults as saved: " + text);
             Check(!text.Contains("38.5449") && !text.ToLowerInvariant().Contains("scale=") && !text.Contains("latitude"), "settings: neither the place nor the Scale is saved");
 
@@ -656,7 +673,7 @@ namespace WorldEngine.Core.Tests
             PanelView off = View(usable);
             Check(off.RoadBuilder.Visible && off.RoadBuilder.Enabled && !off.RoadBuilder.Checked && off.RoadBuilder.Label == "[ ] " + label,
                 "Road Builder usable: the option is shown, enabled and off by default: " + off.RoadBuilder.Label);
-            Check(off.AdvancedGroups.Single(g => g.Toggle.Id == "roads").Sections.SequenceEqual(new[] { "roadBuilder" }), "Road Builder usable: under Advanced, Roads");
+            Check(off.AdvancedGroups.Single(g => g.Toggle.Id == "roads").Sections.SequenceEqual(new[] { "roadClasses", "roadBuilder" }), "Road Builder usable: under Advanced, Roads");
             Check(off.RoadBuilderNote.Length == 0, "Road Builder usable: no note under the option");
             Check(!PanelModel.UsesRoadBuilder(usable), "Road Builder usable but off: the Import uses the game's own roads");
             usable.WantRoadBuilder = true;
@@ -678,8 +695,8 @@ namespace WorldEngine.Core.Tests
             var absent = new PanelInput { RoadBuilderPresent = false, RoadBuilderReason = string.Empty, WantRoadBuilder = remembered.WantRoadBuilder, AdvancedOpen = true, OpenGroups = allGroups };
             PanelView gone = View(absent);
             Check(!gone.RoadBuilder.Visible && !gone.RoadBuilder.Checked && !gone.RoadBuilder.Enabled, "Road Builder absent: the option is hidden");
-            Check(gone.AdvancedGroups.Select(g => g.Toggle.Id).SequenceEqual(new[] { "area", "build", "look", "developer" }),
-                "Road Builder absent: no Roads group: " + string.Join(",", gone.AdvancedGroups.Select(g => g.Toggle.Id)));
+            Check(gone.AdvancedGroups.Single(g => g.Toggle.Id == "roads").Sections.SequenceEqual(new[] { "roadClasses" }),
+                "Road Builder absent: the Roads group holds only the road classes: " + string.Join(",", gone.AdvancedGroups.Single(g => g.Toggle.Id == "roads").Sections));
             Check(!PanelModel.UsesRoadBuilder(absent), "Road Builder absent: a saved on is not applied");
             Check(!View(new PanelInput { RoadBuilderReason = PanelTexts.CheckingRoadBuilder, WantRoadBuilder = true }).RoadBuilder.Visible
                 && !PanelModel.UsesRoadBuilder(new PanelInput { WantRoadBuilder = true }), "Road Builder not checked yet: hidden and not applied");

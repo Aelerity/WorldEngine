@@ -28,7 +28,6 @@ right, but expect to fix some by hand:
 - Some roads are missing, tunnels are partial, and rail is weak in dense city centres.
 - About a tenth of the built road pieces cannot be changed in a city without a mod such as Anarchy.
 - Generating cannot be undone and needs a new empty map. A large city takes 10 to 35 minutes, sometimes longer.
-- Leave the editor's other tools alone while it generates: opening Photo Mode or another tool can stall it.
 
 The finished screen tells you, per layer, how much was built, how much is
 rough (built even though the game would normally refuse the shape) and how
@@ -63,11 +62,11 @@ Source code: https://github.com/Aelerity/WorldEngine</LongDescription>
   <Screenshot Value='' />
   <Tag Value='' />
   <ForumLink Value='' />
-  <ModVersion Value='0.9.0-beta.2' />
-  <GameVersion Value='1.6.4f1' />
+  <ModVersion Value='0.9.0-beta.3' />
+  <GameVersion Value='1.7.*' />
   <Dependency Id='' />
   <RequiredDLC Value='' />
-  <ChangeLog Value='Cliff shores meet the water as a smooth line. Imports run faster: frames are not held back, and joins to roads already built are found much quicker. Time left follows the pace of the current step. See CHANGELOG.md.' />
+  <ChangeLog Value='Works with game 1.7.0. Roads, paths and rail are built in one step: seconds instead of minutes. Very large maps keep their streets. Doubled roads are built as one road. Fixes: floods from rivers with no way out and from steep torrents, footpaths missing beside railways, flat terrain around the map on some coasts, generating while paused, Photo Mode stalling an Import. New: road classes (Advanced, Roads). Trial: trees, ground and terrain textures follow the climate more closely. See CHANGELOG.md.' />
   <ExternalLink Type='github' Url='https://github.com/Aelerity/WorldEngine' />
   <AccessLevel Value='Public' />
 </Publish>

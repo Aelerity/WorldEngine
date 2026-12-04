@@ -40,6 +40,7 @@ namespace WorldEngine.Mod.Import
                 ImportLog.Write("rail: no track pieces planned; " + plan.StreetTramPieces + " road pieces carried tram tracks");
                 return RailDone();
             }
+            if (ImportExperiments.RailPermanent) return StepPermanentNetwork(tracks, Layer.Rail, "rail") && RailDone();
             _roads ??= World.GetOrCreateSystemManaged<RoadSubmissionSystem>();
 
             if (!_railStarted)

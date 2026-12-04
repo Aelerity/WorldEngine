@@ -60,6 +60,44 @@ namespace WorldEngine.Core.Import
 
         private const string MappedEnds = ". The tunnel's mapped ends are at ";
 
+        /// <summary>The cover from which the game builds a road as a tunnel, and from which as an open cut (3 x and 1 x NetGeometryData.m_ElevationLimit).</summary>
+        internal const double GameTunnelMetres = 12d, GameCutMetres = 4d;
+
+        internal const string OpenCutNote = "built as an open cut, not a tunnel: ";
+        internal const string GroundNote = "built at ground level, not as a tunnel: nothing passes over it and the ground above is too shallow for the game to cover it";
+
+        /// <summary>
+        /// Says so when a mapped tunnel does not come out as a tunnel (review of 2026-12-01): a tunnel
+        /// with nothing above it may be planned at the ground or in a cut too shallow for the game's
+        /// tunnel, and was reported Built without a word. A piece counts as a tunnel when both its ends
+        /// are 8 m or more down and one is 12 m or more (the game's rule at an edge's ends).
+        /// </summary>
+        private static void ReportCover(RoadsPlan plan, IList<ReportEntry> entries, Dictionary<string, TransportWay> mapped)
+        {
+            ILookup<string, RoadSubmission> pieces = plan.Submissions.ToLookup(s => s.Feature, StringComparer.Ordinal);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                ReportEntry e = entries[i];
+                if (e.Outcome == Outcome.Skipped || !mapped.ContainsKey(e.Feature) || !pieces.Contains(e.Feature)
+                    || e.Reason.Contains(OpenCutNote) || e.Reason.Contains(GroundNote)) continue;
+                double deepest = 0d;
+                bool tunnel = false;
+                foreach (RoadSubmission s in pieces[e.Feature])
+                {
+                    double a = -s.StartElevationMetres, b = -s.EndElevationMetres;
+                    deepest = Math.Max(deepest, Math.Max(a, b));
+                    if (Math.Min(a, b) >= 2d * GameCutMetres - 1e-6 && Math.Max(a, b) >= GameTunnelMetres - 1e-6) tunnel = true;
+                }
+                if (tunnel) continue;
+                string note = deepest >= GameCutMetres
+                    ? OpenCutNote + "it reaches " + deepest.ToString("0.#", CultureInfo.InvariantCulture) + " m under the ground at its deepest end, and the game covers a piece only when both its ends are 8 m down and one is "
+                        + GameTunnelMetres.ToString("0", CultureInfo.InvariantCulture) + " m"
+                    : GroundNote;
+                entries[i] = new ReportEntry(e.Outcome == Outcome.Built ? Outcome.Approximated : e.Outcome, e.Feature,
+                    e.Reason.Length > 0 ? e.Reason + "; " + note : note, e.Count);
+            }
+        }
+
         internal static void ReportOmissions(RoadsPlan plan, IList<ReportEntry> entries)
         {
             TransportDataset? source = plan.SourceDataset ?? plan.TilesDataset;
@@ -103,6 +141,8 @@ namespace WorldEngine.Core.Import
                 entries[i] = new ReportEntry(e.Outcome, e.Feature,
                     e.Reason.TrimEnd('.') + MappedEnds + At(ids[0]) + " and " + At(ids[ids.Count - 1]), e.Count);
             }
+
+            ReportCover(plan, entries, mapped);
 
             string At(long id)
             {

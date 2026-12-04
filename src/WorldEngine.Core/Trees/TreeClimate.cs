@@ -38,7 +38,7 @@ namespace WorldEngine.Core.Trees
 
         /// <summary>
         /// Genus weights per group: Tropical, Arid, Mediterranean, Oceanic, Continental, Boreal/alpine, Polar.
-        /// The game has no tropical species, so tropical places use the broadleaf set.
+        /// Until the game's update of 2 December 2026 it had no tropical species; tropical places still use the broadleaf set beside the palms, bamboo and figs.
         /// </summary>
         private static readonly Dictionary<TreeGenus, double[]> Genera = new Dictionary<TreeGenus, double[]>
         {
@@ -55,6 +55,23 @@ namespace WorldEngine.Core.Trees
             [TreeGenus.Pine] = new[]         { 1.0,  1.5,  1.5,  1.0,  1.0,  1.5,  0.5 },
             [TreeGenus.FlowerBush] = new[]   { 1.5,  0.5,  1.0,  1.0,  1.0,  0.6,  0.5 },
             [TreeGenus.Bush] = new[]         { 1.5,  1.0,  1.0,  1.0,  1.0,  1.0,  1.0 },
+            // The plants of the game's update of 2 December 2026. Weights from where each grows (an assumption written
+            // down here, not data): without a row a species weighs 1 everywhere, and saguaros stood in Innsbruck's forest.
+            // Lowered the same day for Mediterranean climates: Davis filled with cypress, stone pine, olive and agave, and the
+            // owner judged the trees do not fit it. They are accents there now, and stronger only in their own region.
+            [TreeGenus.Palm] = new[]         { 3.0,  1.0,  0.8,  0.02, 0.01, 0.01, 0.01 },
+            [TreeGenus.Cactus] = new[]       { 0.05, 3.0,  0.03, 0.01, 0.01, 0.01, 0.01 },
+            [TreeGenus.Succulent] = new[]    { 0.5,  2.5,  0.08, 0.02, 0.01, 0.01, 0.01 },
+            [TreeGenus.Bamboo] = new[]       { 2.0,  0.02, 0.03, 0.1,  0.05, 0.01, 0.01 },
+            [TreeGenus.Eucalyptus] = new[]   { 1.5,  1.0,  0.4,  0.1,  0.02, 0.01, 0.01 },
+            [TreeGenus.Fig] = new[]          { 2.0,  0.3,  0.5,  0.1,  0.02, 0.01, 0.01 },
+            [TreeGenus.CabbageTree] = new[]  { 1.0,  0.1,  0.05, 0.1,  0.02, 0.01, 0.01 },
+            [TreeGenus.Olive] = new[]        { 0.1,  0.6,  1.5,  0.1,  0.02, 0.01, 0.01 },
+            // (Cherry blossom: next to nothing by climate. In stands it made pink patches across Davis; it is planted where the map names a cherry.)
+            [TreeGenus.Cherry] = new[]       { 0.01, 0.01, 0.02, 0.04, 0.04, 0.02, 0.01 },
+            [TreeGenus.Cypress] = new[]      { 0.2,  0.6,  1.0,  0.2,  0.05, 0.02, 0.01 },
+            [TreeGenus.StonePine] = new[]    { 0.2,  0.8,  1.0,  0.2,  0.05, 0.01, 0.01 },
+            [TreeGenus.Maple] = new[]        { 0.05, 0.05, 0.4,  1.5,  1.5,  0.5,  0.02 },
         };
 
         /// <summary>Odds multiplier on <see cref="ForestClimate.ConiferLean"/> per group.</summary>
@@ -82,14 +99,30 @@ namespace WorldEngine.Core.Trees
 
         private readonly (ClimateGroup Group, double Share)[] _blend;
 
-        private TreeClimate(int code, TreeRegion region, string source)
+        /// <summary>
+        /// Biome tuning under trial (experiments.txt "biomes=tuned", 2026-12-03; off until the owner has seen it):
+        /// tropical high ground stays broadleaf and palm (pine led the Seychelles' hills at 15% of all trees), and a
+        /// tundra zone below <see cref="AlpineTundraLatitude"/> degrees is mountain ground, so it gets the boreal and
+        /// alpine weights and bush share (Zermatt: 30% bushes and 16% birch in its forest).
+        /// </summary>
+        public static bool Tuned;
+
+        /// <summary>Tundra nearer the equator than this is alpine, not arctic.</summary>
+        public const double AlpineTundraLatitude = 55d;
+
+        /// <summary>Odds multiplier on the conifer lean in the tropics when <see cref="Tuned"/>.</summary>
+        public const double TunedTropicalConiferOdds = 0.02;
+
+        private TreeClimate(int code, TreeRegion region, string source, double latitudeDegrees = double.NaN)
         {
             Code = Math.Max(0, code);
             Region = region;
             Source = source;
             _blend = BlendOf(code);
+            if (Tuned && _blend.Length == 1 && _blend[0].Group == ClimateGroup.Polar && Math.Abs(latitudeDegrees) < AlpineTundraLatitude)
+                _blend = new[] { (ClimateGroup.BorealAlpine, 1d) };
             Group = _blend[0].Group;
-            ConiferOdds = Mix(ConiferOddsByGroup);
+            ConiferOdds = Tuned ? _blend.Sum(b => b.Share * (b.Group == ClimateGroup.Tropical ? TunedTropicalConiferOdds : ConiferOddsByGroup[(int)b.Group])) : Mix(ConiferOddsByGroup);
             BushShare = Mix(BushShareByGroup);
             TreeCoverKeep = Mix(TreeCoverKeepByGroup);
         }
@@ -163,7 +196,7 @@ namespace WorldEngine.Core.Trees
             int best = 0;
             for (int code = 1; code <= KoppenGeiger.MaxCode; code++)
                 if (counts[code] > counts[best] || (counts[code] == counts[best] && counts[code] > 0 && nearest[code] < nearest[best])) best = code;
-            if (best > 0) return new TreeClimate(best, region, "Beck et al. 2023 Köppen-Geiger map, 1991-2020");
+            if (best > 0) return new TreeClimate(best, region, "Beck et al. 2023 Köppen-Geiger map, 1991-2020", centre.LatitudeDegrees);
 
             int coast = NearestLand(centre.LatitudeDegrees, centre.LongitudeDegrees);
             if (coast > 0) return new TreeClimate(coast, region, "Beck et al. 2023 Köppen-Geiger map, nearest land to the map");

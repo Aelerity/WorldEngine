@@ -62,6 +62,11 @@ namespace WorldEngine.Core.Import
             AcquiredRoads? transport = null;
             RoadsPlan? roads = await layers.PlanAsync(Layer.Roads, entries => RoadsLayer.PlanAsync(request, context, source, progress, entries, token, groundPlan, a => transport = a, roadData)).ConfigureAwait(false);
             (WaterPlan? waterPlan, TerrainPlan? terrain) = await groundPlan.ConfigureAwait(false);
+            if (roads != null) layers.Note(Layer.Roads, roads.DoubledNote);
+            // Overlapping roads are parted and near-miss dead ends joined before anything else is planned on the roads.
+            if (roads != null)
+                using (PlanTiming.Time("Roads", "overlapping roads parted"))
+                    layers.Note(Layer.Roads, RoadSpread.Apply(roads, request.RoadCatalogue, terrain == null ? (Func<double, double, double>?)null : terrain.HeightAt, waterPlan).Note());
             if (transport == null && roadData != null && request.Includes(Layer.Rail)) transport = await roadData.ConfigureAwait(false);
             if (roads != null) layers.Note(Layer.Roads, roads.SourceNote);
             if (roads != null) layers.Note(Layer.Roads, roads.StreetScoreNote);

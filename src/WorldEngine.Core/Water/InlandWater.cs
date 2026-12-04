@@ -73,6 +73,8 @@ namespace WorldEngine.Core.Water
         // (Putah Creek in Davis; the Merced and Illilouette Creek in Yosemite, 79-97% of the check
         // points). Narrower streams would need a channel the game cannot resolve, so they stay dry.
         public const double MinimumCreekLength = 1000d;  // named streams this long inside the map get water
+        /// <summary>A river or canal network whose water can leave nowhere stays dry, as a creek's does (Victoria's Saint Louis River ended above the town and ran over Freedom Square).</summary>
+        public static bool RiversNeedOutlet = true;
         private const double CreekSourceSpacing = 600d;  // steep creeks drain between sources faster than rivers
         private const double ValleySearch = 24d;         // metres either side of a creek's mapped line to find the valley floor
         // Ticket-116: a creek point moves to lower ground only this much lower than its mapped line (twice the
@@ -924,14 +926,14 @@ namespace WorldEngine.Core.Water
                 var drains = new bool[components];
                 for (int c = 0; c < components; c++)
                 {
-                    if (hasOutlet[c] || !allCreek[c] || lowest[c] < 0) continue;
+                    if (hasOutlet[c] || !(allCreek[c] || RiversNeedOutlet) || lowest[c] < 0) continue;
                     Node low = network[lowest[c]];
                     drains[c] = (_hasSea && low.Level - BelowGround <= NoSourceBelow) || BesideWater(low.X, low.Z)
                         || runs.Any(r => network[nodes[NodeKey(r.Points[0])]].Component != c
                             && r.Points.Any(p => (p.X - low.X) * (p.X - low.X) + (p.Z - low.Z) * (p.Z - low.Z) <= DrainReach * DrainReach));
                 }
                 foreach (Node item in network)
-                    if (!item.Dropped && !hasOutlet[item.Component] && allCreek[item.Component] && !drains[item.Component]) item.Dropped = item.NoOutlet = true;
+                    if (!item.Dropped && !hasOutlet[item.Component] && (allCreek[item.Component] || RiversNeedOutlet) && !drains[item.Component]) item.Dropped = item.NoOutlet = true;
 
                 // Priority flood from the outlets, lowest first: each node takes the higher of its own
                 // ground and the level it is reached at plus the minimum fall. Water then runs downhill

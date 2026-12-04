@@ -63,6 +63,7 @@ namespace WorldEngine.Mod.Import
             _selected.UnionWith(settings.Layers);
             _treeDensity = settings.TreeDensity;
             _smoothing = settings.Smoothing;
+            _roadClasses = settings.RoadClasses;
             _wantRoadBuilder = settings.WantRoadBuilder;
             _forceInvalidShape = settings.ForceInvalidShape;
             _recheckBuiltRoads = settings.RecheckBuiltRoads;
@@ -76,7 +77,7 @@ namespace WorldEngine.Mod.Import
         {
             string text = new PanelSettings
             {
-                DetailLevel = _detailLevel, Layers = _selected.ToArray(), TreeDensity = _treeDensity, Smoothing = _smoothing,
+                DetailLevel = _detailLevel, Layers = _selected.ToArray(), TreeDensity = _treeDensity, Smoothing = _smoothing, RoadClasses = _roadClasses,
                 WantRoadBuilder = _wantRoadBuilder, ForceInvalidShape = _forceInvalidShape,
                 RecheckBuiltRoads = _recheckBuiltRoads, DiagnosticTables = _diagnosticTables,
             }.ToText();

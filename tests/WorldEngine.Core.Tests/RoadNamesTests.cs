@@ -216,9 +216,11 @@ namespace WorldEngine.Core.Tests
                 ?? throw new Exception("Davis roads were not planned");
 
             static double Length(RoadSubmission s) => Math.Sqrt(Math.Pow(s.End.X - s.Start.X, 2) + Math.Pow(s.End.Z - s.Start.Z, 2));
+            var oneWay = new HashSet<string>(request.RoadCatalogue.Types.Where(t => t.OneWay).Select(t => t.PrefabId), StringComparer.Ordinal);
             StreetPiece[] pieces = plan.Submissions.Where(s =>
                     (s.Name == "Oak Avenue" && Math.Max(s.Start.Z, s.End.Z) < 1690)
-                    || (s.Name == "Russell Boulevard" && s.End.X > s.Start.X && Math.Min(s.Start.X, s.End.X) >= -1074 && Math.Max(s.Start.X, s.End.X) <= -428)
+                    // (Eastbound, or two-way where the two carriageways lay on each other and are one road since 2026-12-03.)
+                    || (s.Name == "Russell Boulevard" && (s.End.X > s.Start.X || !oneWay.Contains(s.PrefabId)) && Math.Min(s.Start.X, s.End.X) >= -1074 && Math.Max(s.Start.X, s.End.X) <= -428)
                     || (s.Name == "5th Street" && Math.Min(s.Start.X, s.End.X) >= -429 && Math.Max(s.Start.X, s.End.X) <= 526))
                 .Select(s => new StreetPiece(s, Length(s))).ToArray();
             double Of(string name) => pieces.Where(p => p.Submission.Name == name).Sum(p => p.LengthMetres);

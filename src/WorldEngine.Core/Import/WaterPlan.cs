@@ -246,6 +246,21 @@ namespace WorldEngine.Core.Import
         internal Dictionary<WaterBody, (double Metres, SortedSet<string> Roads)> Narrowed { get; } = new Dictionary<WaterBody, (double, SortedSet<string>)>();
         internal HashSet<string> StreamsEndingAtRoads { get; } = new HashSet<string>(StringComparer.Ordinal);
 
+        // Steep creeks left dry because their channel would be narrowed beside roads for a long way (ChannelGiveWay): feature, metres and roads.
+        internal List<(string Feature, double Fall, double Metres, SortedSet<string> Roads)> DriedBesideRoads { get; } = new List<(string, double, double, SortedSet<string>)>();
+
+        /// <summary>Takes a body's planned water and sources away; its carved channel stays, dry.</summary>
+        internal void Dry(WaterBody body)
+        {
+            foreach (int cell in body.SeedCells)
+            {
+                if (_seedDepths != null) _seedDepths[cell] = 0f;
+                if (_seedSurfaces != null) _seedSurfaces[cell] = float.NaN;
+            }
+            Bodies = Bodies.Where(b => b != body).ToArray();
+        }
+
+
         internal void EndStreamAtRoads(WaterBody body, IReadOnlyList<(RoadPoint At, double Radius)> crossings)
         {
             int cleared = 0;

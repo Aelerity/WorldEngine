@@ -98,7 +98,29 @@ namespace WorldEngine.Core.Import
             progress?.Report("Trees: choosing species");
             var climate = new ForestClimate(context.CenterWgs84.LatitudeDegrees, terrain, context.GeometryProfile.Cs2WidthMeters, zone);
             uint noiseSeed = RequestSeed(context);
-            TreesPlan trees = result.Trees.WithClasses(SpeciesMix.Classes(result.Trees, noiseSeed, climate, token), noiseSeed, zone);
+            // What OpenStreetMap says about the trees here; without it (no answer, nothing mapped) the climate decides alone.
+            MappedTrees? mapped = null;
+            try
+            {
+                progress?.Report("Trees: reading mapped tree types");
+                mapped = await MappedTrees.DownloadAsync(context, source, token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException && token.IsCancellationRequested))
+            {
+                report.Add(new ReportEntry(Outcome.Approximated, "Tree types from the map", "the OpenStreetMap tree types could not be downloaded (" + ex.Message + "); every tree's kind comes from the climate"));
+            }
+            TreesPlan trees = result.Trees.WithClasses(SpeciesMix.Classes(result.Trees, noiseSeed, climate, token, mapped), noiseSeed, zone, mapped);
+            if (mapped != null)
+            {
+                int byLeaf = 0, byGenus = 0;
+                for (int i = 0; i < trees.Count; i++)
+                {
+                    if (trees.MappedGenus(i) != null) byGenus++;
+                    else if (mapped.LeafAt(trees.X(i), trees.Z(i)) != MappedLeaf.Unknown) byLeaf++;
+                }
+                notes.Add("Tree types from OpenStreetMap: " + mapped.Summary() + ". Of " + Count(trees.Count) + " trees, " + Count(byGenus) + " take the genus the map names and "
+                    + Count(byLeaf) + " the mapped leaf type (broadleaved or needle trees); the rest come from the climate");
+            }
             if (trees.Count > 0) notes.Add("Species mix (tree cover and parks): " +MixText(trees, request.TreeSpecies ?? TreeSpeciesInfo.BaseGame, zone, token));
             if (dryThinned > 0)
                 report.Add(new ReportEntry(Outcome.Skipped, "Tree-cover spots in a dry climate", "the climate is arid (Köppen " + KoppenGeiger.Symbol(zone.Code)

@@ -266,6 +266,16 @@ namespace WorldEngine.Mod.Bridge
 
         public override bool TrySetPrefab(PrefabBase prefab) => false;
 
+        /// <summary>
+        /// Makes this the game's active tool again while it has work. The game runs OnUpdate only for the
+        /// active tool, so once Photo Mode or another editor tool takes over, the line in OnUpdate that
+        /// takes it back never runs and the Import stalls for good; the Import calls this every frame.
+        /// </summary>
+        public void KeepActiveTool()
+        {
+            if (_stage != Stage.Idle && m_ToolSystem != null && m_ToolSystem.activeTool != this) m_ToolSystem.activeTool = this;
+        }
+
         protected override JobHandle OnUpdate(JobHandle inputDeps)
         {
             if (_stage == Stage.Idle) return inputDeps;

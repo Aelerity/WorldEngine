@@ -38,6 +38,9 @@ namespace WorldEngine.Mod.Import
         private const float WaterCheckSeconds = 5f;
         private const int WaterCheckFrames = 300;
 
+        /// <summary>Seconds the check waits for a paused game before it ends without reading the depths.</summary>
+        private const float WaterCheckPausedSeconds = 10f;
+
         /// <summary>Lakes whose deepest planned point is logged with the game's depth there.</summary>
         private const int WaterProbes = 3;
 
@@ -48,6 +51,7 @@ namespace WorldEngine.Mod.Import
         private bool _waterCheckSeeded;
         private float _waterCheckLeft;
         private int _waterCheckFrames;
+        private float _waterCheckPaused;
 
         private WaterPlan? _waterWatchPlan;
         private float _waterWatchClock;
@@ -71,6 +75,7 @@ namespace WorldEngine.Mod.Import
                 _waterCheckSeeded = true;
                 _waterCheckLeft = WaterCheckSeconds;
                 _waterCheckFrames = 0;
+                _waterCheckPaused = 0f;
                 ShowProgress(PanelTexts.WaterRecheckProgress);
                 try
                 {
@@ -86,7 +91,23 @@ namespace WorldEngine.Mod.Import
                 }
                 return false;
             }
-            if (!_inlandWriter.WaterRunning) return false;
+            if (!_inlandWriter.WaterRunning)
+            {
+                // The depths are refreshed only while the game's water steps run. With the editor paused
+                // they never do, so the wait has a limit (public issue 1: an Import waited 131 minutes here).
+                _waterCheckPaused += UnityEngine.Time.unscaledDeltaTime;
+                if (_waterCheckPaused < WaterCheckPausedSeconds)
+                {
+                    ShowProgress(PanelTexts.WaterRecheckPausedProgress);
+                    return false;
+                }
+                _waterCheckPlan = null;
+                ImportLog.Write("water check skipped: the water did not run for " + WaterCheckPausedSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+                    + " s (" + _inlandWriter.SimulationState() + "); the lakes and rivers were placed again but their depth was not read");
+                _report = _report!.WithNote(Layer.Water, PanelTexts.WaterCheckSkippedNote);
+                return true;
+            }
+            _waterCheckPaused = 0f;
             _waterCheckFrames++;
             _waterCheckLeft -= UnityEngine.Time.unscaledDeltaTime;
             if (_waterCheckLeft > 0f || _waterCheckFrames < WaterCheckFrames) return false;

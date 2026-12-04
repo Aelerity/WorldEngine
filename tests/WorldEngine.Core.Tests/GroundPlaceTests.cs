@@ -27,6 +27,7 @@ namespace WorldEngine.Core.Tests
             checks += TheGamesReadBackIsANoteOfTheGroundLayer();
             checks += TheReadBackCheckCountsUnplannedPaint();
             checks += await DavisPaintFollowsTheLandWithSoftEdges();
+            checks += await MountainPlacesGetTheAlpineSet();
             checks += await MountHorebFieldsFollowRealBoundaries();
             checks += await YosemiteGraniteIsLeftToTheGamesRock();
             checks += await InnsbruckRockAboveTheTreeLineIsLeftToTheGame();
@@ -392,6 +393,25 @@ namespace WorldEngine.Core.Tests
         {
             Cs2HorizontalCoordinate p = context.RealToCS2(new Wgs84Coordinate(latitude, longitude));
             return ground.ClassAtPoint(p.X, p.Z);
+        }
+
+        /// <summary>
+        /// Yosemite, 2026-12-03: its valley lies in a continental climate (Köppen Dsb) and the temperate terrain textures
+        /// did not fit it; a high mountain place there gets the alpine set and says so. Davis and Mount Horeb keep theirs.
+        /// </summary>
+        private static async Task<int> MountainPlacesGetTheAlpineSet()
+        {
+            int checks = 0;
+            foreach ((TestPlace place, bool alpine) in new[] { (TestPlaces.Yosemite, true), (TestPlaces.Davis, false), (TestPlaces.MountHoreb, false), (TestPlaces.Innsbruck, false) })
+            {
+                ImportResult? result = await Plan(place, Layer.Terrain, Layer.Water, Layer.Ground);
+                if (result == null) continue;
+                string[] notes = result.Report.Layers.Single(l => l.Layer == Layer.Ground).Notes.Where(n => n.StartsWith("Terrain textures", StringComparison.Ordinal)).ToArray();
+                Console.WriteLine("  " + place.Name + " terrain textures: " + (notes.Length == 0 ? "by climate" : notes[0]));
+                Check(notes.Any(n => n.Contains("the alpine set")) == alpine, place.Name + (alpine ? " gets the alpine set for its heights" : " keeps the set of its climate"));
+                checks++;
+            }
+            return checks;
         }
 
         private static async Task<ImportResult?> Plan(TestPlace place, params Layer[] layers)

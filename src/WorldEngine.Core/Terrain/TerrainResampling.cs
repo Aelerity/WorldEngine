@@ -52,6 +52,12 @@ namespace WorldEngine.Core.Terrain
         private const int MaximumMeshCells = 512;
         private const double MaxApproximationErrorMeters = 0.001d;
 
+        /// <summary>
+        /// How far the coordinate mesh of a large grid may lie from the exact transform. 1 mm for the
+        /// playable terrain; a coarse far-field grid may allow more.
+        /// </summary>
+        public double MeshToleranceMetres { get; set; } = MaxApproximationErrorMeters;
+
         public TerrainSamplingResult Sample(
             MapCoordinateContext context,
             TerrainRaster source,
@@ -70,6 +76,23 @@ namespace WorldEngine.Core.Terrain
             int height,
             int repairRadius,
             TerrainResamplingKernel resamplingKernel,
+            CancellationToken token)
+        {
+            return Sample(context,source,width,height,repairRadius,resamplingKernel,null,token);
+        }
+
+        /// <summary>
+        /// As above; with <paramref name="unresolvedFill"/> the samples the source has no height for, and
+        /// the repair could not reach, take that height instead of failing the whole grid.
+        /// </summary>
+        public TerrainSamplingResult Sample(
+            MapCoordinateContext context,
+            TerrainRaster source,
+            int width,
+            int height,
+            int repairRadius,
+            TerrainResamplingKernel resamplingKernel,
+            float? unresolvedFill,
             CancellationToken token)
         {
             if (context == null)
@@ -113,6 +136,7 @@ namespace WorldEngine.Core.Terrain
                     width,
                     height,
                     token,
+                    MeshToleranceMetres,
                     out meshCells,
                     out maxErr);
 
@@ -151,7 +175,11 @@ namespace WorldEngine.Core.Terrain
             int unresolved = 0;
             for (int i = 0; i < values.Length; i++)
             {
-                if (float.IsNaN(values[i]))
+                if (!float.IsNaN(values[i]))
+                    continue;
+                if (unresolvedFill.HasValue)
+                    values[i] = unresolvedFill.Value;
+                else
                     unresolved++;
             }
 
@@ -188,6 +216,7 @@ namespace WorldEngine.Core.Terrain
             int width,
             int height,
             CancellationToken token,
+            double tolerance,
             out int meshCells,
             out double maxError)
         {
@@ -204,7 +233,7 @@ namespace WorldEngine.Core.Terrain
                     out double error);
 
                 lastError = error;
-                if (error <= MaxApproximationErrorMeters)
+                if (error <= tolerance)
                 {
                     meshCells = cells;
                     maxError = error;
@@ -213,7 +242,7 @@ namespace WorldEngine.Core.Terrain
             }
 
             throw new InvalidOperationException(
-                "Terrain coordinate mesh exceeded 1 mm validation tolerance after adaptive refinement through "
+                "Terrain coordinate mesh exceeded " + (tolerance * 1000d).ToString("R", CultureInfo.InvariantCulture) + " mm validation tolerance after adaptive refinement through "
                 + (MaximumMeshCells + 1).ToString(CultureInfo.InvariantCulture)
                 + "x" + (MaximumMeshCells + 1).ToString(CultureInfo.InvariantCulture)
                 + ": " + lastError.ToString("R", CultureInfo.InvariantCulture));

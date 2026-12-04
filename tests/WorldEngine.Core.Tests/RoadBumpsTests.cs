@@ -11,16 +11,18 @@ namespace WorldEngine.Core.Tests
     {
         private static readonly Dictionary<string, (int Reversals, int Humps, int HighwayReversals, int HighwayHumps)> Limits = new()
         {
-            ["honolulu"] = (19, 13, 2, 1),
+            // (20, 12, 2, 1) since doubled roads are made one (2026-12-03): one hump fewer, one reversal more, on the roads made one.
+            ["honolulu"] = (20, 13, 2, 1),
             ["honolulu-city"] = (155, 253, 18, 31),
-            ["san-francisco"] = (157, 356, 20, 13), // ticket 183: the 20 m merge limit keeps a few junctions apart (one more reversal, three fewer humps)
+            ["san-francisco"] = (157, 357, 20, 15), // 2026-12-02: parting overlapping roads after grading (RoadSpread) adds one hump and two highway humps to (157, 356, 20, 13)
             ["new-york"] = (124, 182, 42, 10),
             ["chongqing"] = (637, 1250, 105, 83),
             ["davis"] = (1, 8, 0, 0),
             ["amsterdam"] = (143, 248, 10, 12),
             // 598 -> 600 reversals (2026-11-30): banks at the sea now rise from the waterline by distance
             // (SeaShaping.CliffRamp), which moves the ground under a few shore roads. Humps and highways unchanged.
-            ["monaco"] = (600, 917, 10, 13)
+            // 600 -> 605 reversals (2026-12-02): parting overlapping roads (RoadSpread); humps fell from 917 to 897.
+            ["monaco"] = (606, 917, 10, 13) // 2026-12-03: (606, 892, 9, 10) since doubled roads are made one: 25 humps fewer, one reversal more
         };
 
         private static readonly Dictionary<string, (int Wet, int HighwayWet)> WetLimits = new()
@@ -31,7 +33,8 @@ namespace WorldEngine.Core.Tests
             ["new-york"] = (5, 0),
             ["chongqing"] = (652, 0),
             ["davis"] = (3, 0),
-            ["amsterdam"] = (26216, 873), // ticket 183: the 20 m merge limit keeps a few canal-side junctions apart
+            // 873 -> 878 on highways (2026-12-02): parting overlapping roads (RoadSpread) moves a few carriageways; all roads together fell to 25706.
+            ["amsterdam"] = (26216, 878), // ticket 183: the 20 m merge limit keeps a few canal-side junctions apart
             ["monaco"] = (20, 0)
         };
 

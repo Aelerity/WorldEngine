@@ -77,6 +77,11 @@
 .chips { display:flex; flex-direction:row; }
 .chip,.chipOn { flex:1; height:28rem; margin-right:4rem; padding:0 6rem; border:1rem solid rgba(255,255,255,.14); border-radius:4rem; color:rgba(234,242,246,.74); background-color:rgba(255,255,255,.05); font-size:var(--fontSizeXS); }
 .chip:last-child,.chipOn:last-child { margin-right:0; }
+/* A choice with many chips: its name on a line of its own, the chips across the full width, each as wide as its word needs. */
+.fieldStack { margin-top:6rem; }
+.fieldStack:first-child { margin-top:0; }
+.fieldStack .label { margin-bottom:4rem; }
+.fieldStack .chip,.fieldStack .chipOn { flex:1 1 auto; padding:0 4rem; }
 .chip:hover { color:#ffffff; background-color:rgba(255,255,255,.14); }
 .chip.off:hover { background-color:rgba(255,255,255,.05); }
 .chipOn { color:#10161d; background-color:var(--accentColorNormal); border-top-color:var(--accentColorNormal); border-right-color:var(--accentColorNormal); border-bottom-color:var(--accentColorNormal); border-left-color:var(--accentColorNormal); font-weight:bold; }

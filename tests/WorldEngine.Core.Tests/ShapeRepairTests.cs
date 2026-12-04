@@ -194,8 +194,19 @@ namespace WorldEngine.Core.Tests
                 }, recorded, null, CancellationToken.None);
                 return (result.Plan.Roads?.Submissions ?? throw new Exception(place.Name + ": no roads planned"), result.Report);
             }
-            var (mapped, mappedReport) = await Plan(false);
-            var (turned, turnedReport) = await Plan(true);
+            // The two plans are compared junction by junction to show that turning sharp ends changes none. The later step that
+            // joins a dead end stopping just short of another road's end (RoadSpread) decides by distance, so it can join one in
+            // one geometry and not in the other; it is switched off for this comparison and has its own tests.
+            double snap = RoadSpread.SnapMetres;
+            RoadSpread.SnapMetres = 0;
+            IReadOnlyList<RoadSubmission> mapped, turned;
+            ImportReport mappedReport, turnedReport;
+            try
+            {
+                (mapped, mappedReport) = await Plan(false);
+                (turned, turnedReport) = await Plan(true);
+            }
+            finally { RoadSpread.SnapMetres = snap; }
             int before = GameShape.Predict(mapped, nets).Count, after = GameShape.Predict(turned, nets).Count;
             Console.WriteLine(place.Name + ": expected invalid shapes of the road pass " + before + " -> " + after);
             Check(after < before, place.Name + ": fewer expected invalid shapes: " + before + " -> " + after);

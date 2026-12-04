@@ -36,7 +36,11 @@ namespace WorldEngine.Mod.Bridge
         private const int GameSectionsPerEdge = 6;
         private const string HarmonyId = "WorldEngine.RoadCullPatch";
 
+        /// <summary>The first game version seen sizing the list itself (TerrainSystem.CullForCascades read from its Game.dll).</summary>
+        public const string SelfSizingGameVersion = "1.7.0f1 (1452.d68f)";
+
         private static Harmony? _harmony;
+        private static bool _gameSizesTheList;
 
         /// <summary>What happened when the patch was tried, for the log and the Import report.</summary>
         public static string Status { get; private set; } = "not tried";
@@ -52,7 +56,17 @@ namespace WorldEngine.Mod.Bridge
             {
                 MethodBase? cull = Cull();
                 if (cull == null) { NotApplied("TerrainSystem.CullForCascades is gone"); return; }
-                Sizing sizing = Find(PatchProcessor.GetCurrentInstructions(cull));
+                List<CodeInstruction> current = PatchProcessor.GetCurrentInstructions(cull);
+                Sizing sizing = Find(current);
+                // Game 1.7.0 (2 December 2026) no longer guesses: CullRoadsJob first counts the sections each chunk adds and a
+                // ResizeLaneSectionsJob sizes the list for them, then the job fills it. Nothing to patch, and nothing to overrun.
+                if (sizing.Sixes == 0 && sizing.Thirties == 0 && GameSizesTheList(current))
+                {
+                    _gameSizesTheList = true;
+                    Status = "not needed: the game sizes its road-cull list itself (from game " + SelfSizingGameVersion + ")";
+                    Mod.Log.Info("WorldEngine road-cull patch " + Status);
+                    return;
+                }
                 if (sizing.Thirties == 1 && sizing.Sixes == 0)
                 {
                     Status = "already active: another mod sizes the road-cull list for " + SectionsPerEdge + " sections per road (" + Owners(cull) + ")";
@@ -90,6 +104,7 @@ namespace WorldEngine.Mod.Bridge
         {
             try
             {
+                if (_gameSizesTheList) return true;
                 MethodBase? cull = Cull();
                 if (cull == null) return false;
                 Sizing sizing = Find(PatchProcessor.GetCurrentInstructions(cull));
@@ -154,6 +169,11 @@ namespace WorldEngine.Mod.Bridge
             }
             return sizing;
         }
+
+        // The game's own fix: the method sets up a ResizeLaneSectionsJob (a nested job type of TerrainSystem).
+        private static bool GameSizesTheList(IEnumerable<CodeInstruction> code) =>
+            code.Any(c => (c.operand is Type t && t.Name == "ResizeLaneSectionsJob")
+                || (c.operand is MemberInfo m && m.DeclaringType != null && m.DeclaringType.Name == "ResizeLaneSectionsJob"));
 
         private static string Owners(MethodBase cull)
         {

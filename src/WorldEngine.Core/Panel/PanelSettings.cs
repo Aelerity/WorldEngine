@@ -27,6 +27,7 @@ namespace WorldEngine.Core.Panel
         }
 
         public TreeDensity TreeDensity { get; set; } = PanelDefaults.TreeDensity;
+        public RoadClasses RoadClasses { get; set; } = PanelDefaults.RoadClasses;
         public Smoothing Smoothing { get; set; } = PanelDefaults.Smoothing;
         public bool WantRoadBuilder { get; set; } = PanelDefaults.WantRoadBuilder;
         public bool ForceInvalidShape { get; set; } = PanelDefaults.ForceInvalidShape;
@@ -47,6 +48,7 @@ namespace WorldEngine.Core.Panel
                 .Append("forceInvalidShape=").Append(Bool(ForceInvalidShape)).Append('\n')
                 .Append("recheckBuiltRoads=").Append(Bool(RecheckBuiltRoads)).Append('\n')
                 .Append("diagnosticTables=").Append(Bool(DiagnosticTables)).Append('\n')
+                .Append("roadClasses=").Append(RoadClassChoice.Text(RoadClasses).Replace(" ", string.Empty)).Append('\n')
                 .ToString();
         }
 
@@ -69,6 +71,7 @@ namespace WorldEngine.Core.Panel
                             if (TryName(name.Trim(), out Layer layer)) off.Add(layer);
                         settings.Layers = PanelDefaults.Layers.Where(l => !off.Contains(l)).ToArray();
                         break;
+                    case "roadClasses": if (RoadClassChoice.TryParse(value, out RoadClasses classes)) settings.RoadClasses = classes; break;
                     case "treeDensity": if (TryName(value, out TreeDensity density)) settings.TreeDensity = density; break;
                     case "smoothing": if (TryName(value, out Smoothing smoothing)) settings.Smoothing = smoothing; break;
                     case "useRoadBuilder": if (bool.TryParse(value, out bool roadBuilder)) settings.WantRoadBuilder = roadBuilder; break;

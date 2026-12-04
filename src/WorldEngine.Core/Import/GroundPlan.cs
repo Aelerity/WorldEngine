@@ -22,6 +22,9 @@ namespace WorldEngine.Core.Import
         private readonly byte[] _packed;  // rows south first, two bytes per texel
         private readonly long[] _paintedTexels = new long[Slots + 1];
 
+        /// <summary>The game's set of terrain textures the paint was planned for; the Mod switches the map to it before painting.</summary>
+        public Ground.TerrainSet TerrainSet { get; internal set; }
+
         internal GroundPlan(int resolution, double mapSizeMetres, byte[] classes, int[] fields, int fieldCount, int texels, byte[] packedTexels, int steepCells)
         {
             if (resolution < 1) throw new ArgumentOutOfRangeException(nameof(resolution));

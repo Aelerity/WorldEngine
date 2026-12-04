@@ -23,6 +23,7 @@ namespace WorldEngine.Mod
             updateSystem.UpdateAt<WorldEnginePanelSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<ImportSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<Bridge.RoadSubmissionSystem>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<Bridge.PermanentRoadSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<Bridge.TrafficControlSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<Bridge.RoadUpgradeSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<Bridge.RoadRecheckSystem>(SystemUpdatePhase.ToolUpdate);

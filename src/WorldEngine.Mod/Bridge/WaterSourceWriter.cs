@@ -160,6 +160,18 @@ namespace WorldEngine.Mod.Bridge
         public bool WaterRunning => _simulation.selectedSpeed > 0f && _water.WaterSimSpeed > 0;
 
         /// <summary>
+        /// Sets a paused game running at normal speed; true when it was paused. An Import needs the
+        /// game's water steps: paused, the game's own copy of the water depths is not refreshed, so road
+        /// placement reads stale water and refuses roads as in water (public issue 1).
+        /// </summary>
+        public bool Unpause()
+        {
+            if (_simulation.selectedSpeed > 0f) return false;
+            _simulation.selectedSpeed = 1f;
+            return true;
+        }
+
+        /// <summary>
         /// Writes the planned depth of lakes, rivers and canals into the water simulation; everything
         /// else starts dry, and the game's sea refill brings the sea back afterwards. Returns the
         /// number of wet cells. With <paramref name="overCurrentGround"/> each planned cell is filled

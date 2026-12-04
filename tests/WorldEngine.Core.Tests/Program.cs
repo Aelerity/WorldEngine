@@ -348,6 +348,12 @@ namespace WorldEngine.Core.Tests
                 try { await TreesPlaceTests.Run(); await TreeSpeciesPlaceTests.Run(); await TreeClimatePlaceTests.Run(); await TreesAfterNetworksTests.Run(); return PlaceSuites.Report() ? 0 : 1; }
                 catch (Exception ex) { Console.Error.WriteLine("WorldEngine.Core trees tests: FAIL"); Console.Error.WriteLine(ex); return 1; }
             }
+            if (args.Length == 1 && args[0] == "terrain")
+            {
+                // Only the terrain sampling suite.
+                try { Console.WriteLine("terrain: " + Checkpoint11ATerrainTests.Run() + " checks"); return 0; }
+                catch (Exception ex) { Console.Error.WriteLine("WorldEngine.Core terrain: FAIL"); Console.Error.WriteLine(ex); return 1; }
+            }
             if (args.Length == 1 && args[0] == "ground")
             {
                 // Only the ground paint suite.
@@ -357,6 +363,23 @@ namespace WorldEngine.Core.Tests
             if (args.Length == 1 && args[0] == "live-shape")
             {
                 try { PreviewShapeRepairTests.Run(); return 0; }
+                catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+            }
+            if (args.Length == 1 && args[0] == "late")
+            {
+                // The suites at the end of the full run (road profiles on places, then the Layers planned on the roads), for a change that only they can catch.
+                try
+                {
+                    await RoadBumpsTests.Places(); await RoadNamesTests.Run(); await TrafficControlTests.Run(); await CrosswalksTests.Run(); await TrafficLightAccuracyTests.Run();
+                    await CulDeSacsTests.Run(); await RoundaboutsTests.Run(); await ScaleTests.Run(); await DetailLevelTests.Run(); await BestEffortImportTests.Run();
+                    await RailTests.Run(); await PathsTests.Run(); await OutsideConnectionsTests.Run(); await RoadUpgradesTests.Run();
+                    return PlaceSuites.Report() ? 0 : 1;
+                }
+                catch (Exception ex) { Console.Error.WriteLine("WorldEngine.Core late suites: FAIL"); Console.Error.WriteLine(ex); return 1; }
+            }
+            if (args.Length == 1 && args[0] == "road-spread")
+            {
+                try { RoadSpreadTests.Run(); DoubledRoadsTests.Run(); NewPlantsTests.Run(); MappedTreesTests.Run(); return 0; }
                 catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
             }
             if (args.Length == 1 && args[0] == "shape-repair")
@@ -464,6 +487,10 @@ namespace WorldEngine.Core.Tests
                 checks += BuiltRoadComparisonTests.Run();
                 checks += ShapeRepairTests.Run();
                 checks += DivergeStemsTests.Run();
+                checks += RoadSpreadTests.Run();
+                checks += DoubledRoadsTests.Run();
+                checks += NewPlantsTests.Run();
+                checks += MappedTreesTests.Run();
                 checks += await ShapeRepairTests.Places();
                 checks += await DivergeStemsTests.Places();
                 checks += FoldRepairTests.Run();

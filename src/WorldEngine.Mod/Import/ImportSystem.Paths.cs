@@ -38,6 +38,7 @@ namespace WorldEngine.Mod.Import
         {
             RoadsPlan network = plan.Network;
             if (network.Submissions.Count == 0) return PathsDone();
+            if (ImportExperiments.PathsPermanent) return StepPermanentNetwork(network, Layer.Paths, "paths") && PathsDone();
             _paths ??= World.GetOrCreateSystemManaged<RoadSubmissionSystem>();
             if (_paths.IsBusy && !_pathsStarted) return false; // the roads are still finishing
 

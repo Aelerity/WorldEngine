@@ -139,7 +139,22 @@ namespace WorldEngine.Core.Import
         private const string HighwayAreaDisposition = "non-linear-highway-area";
 
         /// <summary>Selects the ways with a highway tag for a Detail level.</summary>
-        public static RoadSelection Select(TransportDataset dataset, DetailLevel level)
+        public static RoadSelection Select(TransportDataset dataset, DetailLevel level) => Select(dataset, level, RoadClasses.All);
+
+        private static readonly HashSet<string> HighwayClasses = Set("motorway", "trunk", "motorway_link", "trunk_link");
+        private static readonly HashSet<string> ArterialClasses = Set("primary", "secondary", "primary_link", "secondary_link");
+
+        private static readonly HashSet<string> CollectorClasses = Set("tertiary", "tertiary_link");
+
+        /// <summary>The class a road counts as in the Advanced choice of road classes; everything that is not a main road is Local.</summary>
+        internal static RoadClasses ClassOf(string highway) =>
+            HighwayClasses.Contains(highway) ? RoadClasses.Highways
+            : ArterialClasses.Contains(highway) ? RoadClasses.Arterials
+            : CollectorClasses.Contains(highway) ? RoadClasses.Collectors
+            : RoadClasses.Local;
+
+        /// <summary>Selects the ways with a highway tag that the Detail level includes and whose class is chosen.</summary>
+        public static RoadSelection Select(TransportDataset dataset, DetailLevel level, RoadClasses classes)
         {
             TransportWay[] roads = dataset.Ways.Where(w => w.Semantics.Highway.Length != 0).ToArray();
             WayKind[] kinds = roads.Select(w => Classify(w.Semantics)).ToArray();
@@ -148,10 +163,15 @@ namespace WorldEngine.Core.Import
             var included = new List<TransportWay>();
             var leftOut = new Dictionary<WayKind, int>();
             var tunnels = new List<ReportEntry>();
+            int byClass = 0;
             for (int i = 0; i < roads.Length; i++)
             {
                 DetailLevel? lowest = Kinds[kinds[i]].Lowest;
-                if (lowest.HasValue && lowest.Value <= level) included.Add(roads[i]);
+                if (lowest.HasValue && lowest.Value <= level)
+                {
+                    if ((classes & ClassOf(roads[i].Semantics.Highway)) != 0) included.Add(roads[i]);
+                    else byClass++;
+                }
                 else if (lowest.HasValue && Tunnels.IsMapped(roads[i]))
                     tunnels.Add(new ReportEntry(Outcome.Skipped, RoadsLayer.FeatureName(roads[i]),
                         "the tunnel was left out at Detail level " + DisplayName(level) + ". It is included from " + DisplayName(lowest.Value)));
@@ -171,6 +191,10 @@ namespace WorldEngine.Core.Import
                     : count + ": " + row.Reason;
                 return new ReportEntry(Outcome.Skipped, row.Summary, reason, k.Value);
             }).Concat(tunnels).ToArray();
+            if (byClass > 0)
+                entries = entries.Concat(new[] { new ReportEntry(Outcome.Skipped, "Roads of other classes",
+                    byClass.ToString(CultureInfo.InvariantCulture) + (byClass == 1 ? " way" : " ways") + " not included: the Advanced option \"" + Panel.PanelTexts.RoadClassesGroup
+                    + "\" is set to " + RoadClassChoice.Text(classes), byClass) }).ToArray();
             return new RoadSelection(included, entries);
         }
 
