@@ -75,6 +75,17 @@ namespace WorldEngine.Core.Water
         public const double MinimumCreekLength = 1000d;  // named streams this long inside the map get water
         /// <summary>A river or canal network whose water can leave nowhere stays dry, as a creek's does (Victoria's Saint Louis River ended above the town and ran over Freedom Square).</summary>
         public static bool RiversNeedOutlet = true;
+
+        /// <summary>
+        /// The fall and the fall per metre from which a stream is a torrent. Taeschbach falls 0.25 per metre,
+        /// the streams of the Lauterbrunnen valley that flooded it 0.17 to 0.80, Makawea Stream at Hanalei 0.43;
+        /// Honolulu's valley streams, which hold their water, under 0.10.
+        /// </summary>
+        public const double TorrentFallMetres = 100d;
+        public const double TorrentGradient = 0.15d;
+
+        public static bool SteepAsATorrent(double fallMetres, double lengthMetres) =>
+            fallMetres >= TorrentFallMetres && fallMetres >= TorrentGradient * lengthMetres;
         private const double CreekSourceSpacing = 600d;  // steep creeks drain between sources faster than rivers
         private const double ValleySearch = 24d;         // metres either side of a creek's mapped line to find the valley floor
         // Ticket-116: a creek point moves to lower ground only this much lower than its mapped line (twice the
@@ -764,6 +775,17 @@ namespace WorldEngine.Core.Water
                             ? "it reaches no sea, lake, river or map edge where its water could leave (it ends on land or in a culvert), and CS2 water would fill its end and spread over the ground below: carved as a dry channel"
                             : "its waterways in the map add up to less than "
                                 + MinimumNetworkLength.ToString("0", CultureInfo.InvariantCulture) + " m, too short to hold CS2 water: carved as a dry channel"));
+                        continue;
+                    }
+                    // A stream too steep for CS2 water: held in level steps, it stands many metres deep on the slope and
+                    // spills into the valley (Taesch; Lauterbrunnen's falls; Makawea Stream at Hanalei).
+                    if (run.Chain.Creek && SteepAsATorrent(
+                        Math.Abs(first.Level - network[nodes[NodeKey(points[points.Count - 1])]].Level),
+                        Enumerable.Range(1, points.Count - 1).Sum(i => Distance(points[i - 1], points[i]))))
+                    {
+                        dropped.Add(run);
+                        _report.Add(new ReportEntry(Outcome.Approximated, Label(run.Chain),
+                            "a mountain torrent: CS2 water cannot run down a slope this steep, it pools on the way and floods the valley below: carved as a dry channel"));
                         continue;
                     }
                     // Water runs from the higher end, as the network says.

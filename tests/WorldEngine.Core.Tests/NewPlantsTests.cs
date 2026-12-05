@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using WorldEngine.Core.Import;
 using WorldEngine.Core.Trees;
 
@@ -23,6 +24,31 @@ namespace WorldEngine.Core.Tests
             try { Check(TreeClimate.For(1, TreeRegion.Other).ConiferOdds < before / 5 && TreeClimate.For(27, TreeRegion.Europe).ConiferOdds == 2.5, "tuned: tropical hills keep to broadleaf and palm, other zones are as before"); checks++; }
             finally { TreeClimate.Tuned = false; }
             Check(TreeClimate.For(1, TreeRegion.Other).ConiferOdds == before, "untuned: as before"); checks++;
+            Check(WorldEngine.Core.Import.MapTheme.For(38.54, -121.74) == "NA" && WorldEngine.Core.Import.MapTheme.For(22.2, -159.5) == "NA" && WorldEngine.Core.Import.MapTheme.For(-23.5, -46.6) == "NA", "the Americas and Hawaii take the North American theme"); checks++;
+            Check(WorldEngine.Core.Import.MapTheme.For(46.55, 7.89) == "EU" && WorldEngine.Core.Import.MapTheme.For(-32.9, 151.7) == "EU" && WorldEngine.Core.Import.MapTheme.For(35.7, 139.7) == "EU", "everywhere else takes the European theme"); checks++;
+            var (wx, wz) = WorldEngine.Core.Import.ClimatePlan.WindTowards(90);
+            Check(Math.Abs(wx + 1) < 1e-9 && Math.Abs(wz) < 1e-9, "wind from the east blows to the west"); checks++;
+            (wx, wz) = WorldEngine.Core.Import.ClimatePlan.WindTowards(0);
+            Check(Math.Abs(wx) < 1e-9 && Math.Abs(wz + 1) < 1e-9, "wind from the north blows to the south"); checks++;
+            using (var json = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes("{\"properties\":{\"parameter\":{\"WD10M\":{\"JAN\":63.0,\"ANN\":66.4}}},\"parameters\":{\"WD10M\":{\"units\":\"Degrees\"}}}")))
+            { Check(WorldEngine.Core.Import.ClimateLayer.ReadWind(json) == 66.4, "wind: the yearly direction is read"); checks++; }
+            using (var json = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes("{\"properties\":{\"parameter\":{\"WD10M\":{\"ANN\":-999.0}}}}")))
+            { Check(WorldEngine.Core.Import.ClimateLayer.ReadWind(json) == null, "wind: the source's fill value is no direction"); checks++; }
+            Check(WorldEngine.Core.Import.WaterLook.For("Af") == WorldEngine.Core.Import.WaterLook.Tropical && WorldEngine.Core.Import.WaterLook.For("ET") == WorldEngine.Core.Import.WaterLook.Cold
+                && WorldEngine.Core.Import.WaterLook.For("Csa") == null && WorldEngine.Core.Import.WaterLook.For("Dfb") == null && WorldEngine.Core.Import.WaterLook.For("") == null,
+                "water look: turquoise in the tropics, fjord water in polar and alpine climates, the map's own elsewhere"); checks++;
+            Check(WorldEngine.Core.Import.WaterLook.ColourFor(WorldEngine.Core.Import.WaterLook.Tropical) is (float wr, float wg, float wb) && Math.Abs(wr - 0.2588f) < 1e-3 && Math.Abs(wg - 0.6784f) < 1e-3 && Math.Abs(wb - 0.7176f) < 1e-3
+                && WorldEngine.Core.Import.WaterLook.ColourFor(WorldEngine.Core.Import.WaterLook.Cold) == null, "water look: the tropical copy carries the owner's colour, the cold look is stock"); checks++;
+            Check(new[] { "blue", "river", "glacial" }.All(n => WorldEngine.Core.Import.WaterLook.TrialValues(n) is WorldEngine.Core.Import.WaterLookValues v && v.BasePrefab.EndsWith("WaterRenderSettings") && v.AbsorptionDistance > 0f)
+                && WorldEngine.Core.Import.WaterLook.TrialValues(null) == null && WorldEngine.Core.Import.WaterLook.TrialValues("off") == null, "water look: the three looks on trial have values and nothing else is a trial");
+            Check(WorldEngine.Core.Import.WaterLook.Choose("Af", true, 0, 0) == "tropical" && WorldEngine.Core.Import.WaterLook.Choose("Csa", true, 0.1, 0) == "blue"
+                && WorldEngine.Core.Import.WaterLook.Choose("Csb", true, 0, 0) == null && WorldEngine.Core.Import.WaterLook.Choose("Cfa", true, 0.05, 0) == null,
+                "water look: turquoise on tropical coasts, deep blue on hot-summer Mediterranean coasts, the map's own on other coasts");
+            Check(WorldEngine.Core.Import.WaterLook.Choose("ET", false, 0.001, 0) == "glacial" && WorldEngine.Core.Import.WaterLook.Choose("ET", true, 0, 0) == "fjord",
+                "water look: glacial inland and fjord by the sea in polar and alpine climates");
+            Check(WorldEngine.Core.Import.WaterLook.Choose("Cfa", false, 0.07, 0.01) == "river" && WorldEngine.Core.Import.WaterLook.Choose("Csa", false, 0.002, 0) == null
+                && WorldEngine.Core.Import.WaterLook.Choose("Dfb", false, 0.03, 0.2) == null && WorldEngine.Core.Import.WaterLook.Choose("", true, 0, 0) == null,
+                "water look: murky only where large rivers are the main water and there is no sea");
             Check(WorldEngine.Core.Ground.GroundPaintTable.For(WorldEngine.Core.Ground.GroundClass.Town, WorldEngine.Core.Ground.TerrainSet.Arid) == null, "built-up land is not painted unless the trial sets a paint"); checks++;
             WorldEngine.Core.Ground.GroundPaintTable.AridTown = new WorldEngine.Core.Ground.GroundPaint(3, 150);
             try { Check(WorldEngine.Core.Ground.GroundPaintTable.For(WorldEngine.Core.Ground.GroundClass.Town, WorldEngine.Core.Ground.TerrainSet.Arid)!.Slot == 3

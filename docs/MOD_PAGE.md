@@ -1,6 +1,6 @@
 # Paradox Mods page text
 
-The text for the mod's page on Paradox Mods, version 0.9.0-beta.3. The short
+The text for the mod's page on Paradox Mods, version 0.9.0-beta.4. The short
 description is also `ShortDescription` in
 `src/WorldEngine.Mod/Properties/PublishConfiguration.xml`; its
 `LongDescription` holds the longer description with the known limits and how
@@ -65,7 +65,7 @@ To report a problem, press Report a problem on the panel's finished screen: it m
 Map data: © OpenStreetMap contributors (ODbL), OpenFreeMap and OpenMapTiles,
 ESA WorldCover (CC BY 4.0), Copernicus DEM, USGS 3DEP and MRDS, NASA POWER, and
 the Köppen-Geiger maps of Beck et al. (CC BY 4.0). The full credits are in the
-panel and in the README. Code under the MIT licence. Built with AI assistance.
+panel and in the README. Code under the GPL-3.0 licence. Built with AI assistance.
 
 Source code: https://github.com/Aelerity/WorldEngine
 

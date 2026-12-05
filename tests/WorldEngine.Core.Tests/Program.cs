@@ -379,7 +379,7 @@ namespace WorldEngine.Core.Tests
             }
             if (args.Length == 1 && args[0] == "road-spread")
             {
-                try { RoadSpreadTests.Run(); DoubledRoadsTests.Run(); NewPlantsTests.Run(); MappedTreesTests.Run(); return 0; }
+                try { RoadSpreadTests.Run(); DoubledRoadsTests.Run(); NewPlantsTests.Run(); MappedTreesTests.Run(); ParkingLotsTests.Run(); return 0; }
                 catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
             }
             if (args.Length == 1 && args[0] == "shape-repair")
@@ -491,6 +491,7 @@ namespace WorldEngine.Core.Tests
                 checks += DoubledRoadsTests.Run();
                 checks += NewPlantsTests.Run();
                 checks += MappedTreesTests.Run();
+                checks += ParkingLotsTests.Run();
                 checks += await ShapeRepairTests.Places();
                 checks += await DivergeStemsTests.Places();
                 checks += FoldRepairTests.Run();

@@ -169,15 +169,15 @@ namespace WorldEngine.Core.Tests
         }
 
         /// <summary>
-        /// Ticket #95: the beta reads 0.9.0-beta.3 in the panel (the Mod passes its informational
+        /// Ticket #95: the beta reads 0.9.0-beta.4 in the panel (the Mod passes its informational
         /// version, with the commit after "+") and in what the mod tells the services it downloads
         /// from; the short credits line names every source of the full credits.
         /// </summary>
         private static void TheBetaVersion()
         {
-            Check(View(new PanelInput { ModVersion = "0.9.0-beta.3+1a2b3c4d" }).VersionLine == "Version 0.9.0-beta.3+1a2b3c4d", "version: the panel shows the beta version");
-            Check(ClientIdentity.Version == "0.9.0-beta.3", "version: the version Core sends: " + ClientIdentity.Version);
-            Check(ClientIdentity.UserAgent == "WorldEngine-CS2-mod/0.9.0-beta.3 (Cities: Skylines II map importer)", "version: the User-Agent: " + ClientIdentity.UserAgent);
+            Check(View(new PanelInput { ModVersion = "0.9.0-beta.4+1a2b3c4d" }).VersionLine == "Version 0.9.0-beta.4+1a2b3c4d", "version: the panel shows the beta version");
+            Check(ClientIdentity.Version == "0.9.0-beta.4", "version: the version Core sends: " + ClientIdentity.Version);
+            Check(ClientIdentity.UserAgent == "WorldEngine-CS2-mod/0.9.0-beta.4 (Cities: Skylines II map importer)", "version: the User-Agent: " + ClientIdentity.UserAgent);
             string line = View(new PanelInput()).Texts["showCredits"];
             Check(new[] { "OpenStreetMap", "OpenFreeMap", "ESA WorldCover", "USGS", "Copernicus", "NASA POWER", "Beck et al." }.All(line.Contains),
                 "version: the short credits line names every source: " + line);

@@ -55,18 +55,18 @@ To report a problem, press Report a problem on the panel's finished screen: it m
 Map data: © OpenStreetMap contributors (ODbL), OpenFreeMap and OpenMapTiles,
 ESA WorldCover (CC BY 4.0), Copernicus DEM, USGS 3DEP and MRDS, NASA POWER, and
 the Köppen-Geiger maps of Beck et al. (CC BY 4.0). The full credits are in the
-panel and in the README. Code under the MIT licence. Built with AI assistance.
+panel and in the README. Code under the GPL-3.0 licence. Built with AI assistance.
 
 Source code: https://github.com/Aelerity/WorldEngine</LongDescription>
   <Thumbnail Value='' />
   <Screenshot Value='' />
   <Tag Value='' />
   <ForumLink Value='' />
-  <ModVersion Value='0.9.0-beta.3' />
+  <ModVersion Value='0.9.0-beta.4' />
   <GameVersion Value='1.7.*' />
   <Dependency Id='' />
   <RequiredDLC Value='' />
-  <ChangeLog Value='Works with game 1.7.0. Roads, paths and rail are built in one step: seconds instead of minutes. Very large maps keep their streets. Doubled roads are built as one road. Fixes: floods from rivers with no way out and from steep torrents, footpaths missing beside railways, flat terrain around the map on some coasts, generating while paused, Photo Mode stalling an Import. New: road classes (Advanced, Roads). Trial: trees, ground and terrain textures follow the climate more closely. See CHANGELOG.md.' />
+  <ChangeLog Value='Fixed: with port content installed, streets were built with harbour gate roads. Steep mountain torrents are carved as dry beds instead of flooding the valley. Tight bends are eased instead of leaving gaps. The water takes its look from the place: turquoise in the tropics, deep blue on hot Mediterranean coasts, murky on big rivers, milky in glacier valleys. The map theme follows the continent. The code is now under the GPL-3.0 licence. See CHANGELOG.md.' />
   <ExternalLink Type='github' Url='https://github.com/Aelerity/WorldEngine' />
   <AccessLevel Value='Public' />
 </Publish>

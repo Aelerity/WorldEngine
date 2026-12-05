@@ -220,7 +220,7 @@ namespace WorldEngine.Core.Import
             }
         }
 
-        private static HttpRequestMessage Post(Uri endpoint, string query)
+        internal static HttpRequestMessage Post(Uri endpoint, string query)
         {
             var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
             request.Headers.TryAddWithoutValidation("Accept", "application/xml");
@@ -229,9 +229,9 @@ namespace WorldEngine.Core.Import
             return request;
         }
 
-        private static string F(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+        internal static string F(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
-        private static string Sha256(string text)
+        internal static string Sha256(string text)
         {
             using (SHA256 sha = SHA256.Create())
                 return string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(text)).Select(b => b.ToString("X2", CultureInfo.InvariantCulture)));

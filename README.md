@@ -6,7 +6,7 @@ Generate; the mod downloads open map data for that place and builds its
 terrain, water, roads and street names, paths, rail and tram tracks, trees,
 ground paint and natural resources as well as the game allows.
 
-This is a beta, version 0.9.0-beta.3. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
+This is a beta, version 0.9.0-beta.4. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
 before you rely on a result.
 
 ## What you need
@@ -144,8 +144,9 @@ derived from these sources, under their licences.
 
 ## Licence
 
-The code is under the MIT licence; see [LICENSE](LICENSE). Code and techniques
-adapted from other open-source projects are credited in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The code is under the GNU General Public License, version 3; see
+[LICENSE](LICENSE). Versions up to 0.9.0-beta.3 were released under the MIT
+licence. Code and techniques adapted from other open-source projects are
+credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 To build the mod from source, see [docs/DEVELOPING.md](docs/DEVELOPING.md).

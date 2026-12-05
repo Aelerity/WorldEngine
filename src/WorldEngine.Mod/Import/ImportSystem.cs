@@ -428,7 +428,7 @@ namespace WorldEngine.Mod.Import
             if (plan.Trees != null) yield return new LayerApply(Layer.Trees, () => ApplyTrees(plan.Trees));
             // The game counts the planted trees as forest. A Cancel drops the wait for the read-back.
             if (plan.NaturalResources != null) yield return new LayerApply(Layer.NaturalResources, () => ApplyNaturalResources(plan.NaturalResources));
-            if (plan.Climate != null) yield return new LayerApply(Layer.Climate, () => ApplyClimate(plan.Climate));
+            if (plan.Climate != null) yield return new LayerApply(Layer.Climate, () => ParkingTrial() && ApplyClimate(plan.Climate, plan.Water));
         }
 
         private WaterPlan? _startTilesWater;
@@ -450,10 +450,23 @@ namespace WorldEngine.Mod.Import
             }
         }
 
-        private bool ApplyClimate(ClimatePlan plan)
+        private bool ApplyClimate(ClimatePlan plan, WorldEngine.Core.Import.WaterPlan? water)
         {
             ShowProgress(PanelTexts.ClimateProgress);
             _report = _report!.WithFeatureOutcome(Layer.Climate, ClimateWriter.TryWrite(World, plan));
+            _report = _report.WithNote(Layer.Climate, MapThemeWriter.TryWrite(World, plan.Centre.LatitudeDegrees, plan.Centre.LongitudeDegrees));
+            (double riverShare, double lakeShare) = WorldEngine.Core.Import.WaterLook.Shares(water);
+            string basis = " (climate " + plan.KoppenClass + (water?.HasSea == true ? ", sea" : ", no sea") + ", rivers "
+                + (riverShare * 100d).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "% and lakes "
+                + (lakeShare * 100d).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "% of the map)";
+            string? look = WorldEngine.Core.Import.WaterLook.Trial
+                ?? (WorldEngine.Core.Import.WaterLook.Enabled ? WorldEngine.Core.Import.WaterLook.Choose(plan.KoppenClass, water?.HasSea == true, riverShare, lakeShare) : null);
+            if (look == "tropical") _report = _report.WithNote(Layer.Climate, WaterLookWriter.TryWrite(World, WorldEngine.Core.Import.WaterLook.Tropical) + basis);
+            else if (look == "fjord") _report = _report.WithNote(Layer.Climate, WaterLookWriter.TryWrite(World, WorldEngine.Core.Import.WaterLook.Cold) + basis);
+            else if (WorldEngine.Core.Import.WaterLook.TrialValues(look) is WorldEngine.Core.Import.WaterLookValues values)
+                _report = _report.WithNote(Layer.Climate, WaterLookWriter.TryWriteTrial(World, look!, values) + basis);
+            else if (WorldEngine.Core.Import.WaterLook.Enabled) _report = _report.WithNote(Layer.Climate, "Water look: the map's own" + basis);
+            if (plan.WindFromDegrees is double windFrom) _report = _report.WithNote(Layer.Climate, WindWriter.TryWrite(World, windFrom));
             return true;
         }
 

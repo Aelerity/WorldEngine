@@ -32,9 +32,14 @@ namespace WorldEngine.Core.Tests
                 RoadRetryPause = TimeSpan.Zero,
                 Log = line => { if (line.StartsWith("plan ", StringComparison.Ordinal)) Console.WriteLine(line); }
             };
+            if (Environment.GetEnvironmentVariable("WORLDENGINE_GREP") != null) request.DetailLevel = DetailLevel.Everything;
             var timer = System.Diagnostics.Stopwatch.StartNew();
             ImportResult result = await ImportPlanner.PlanAsync(request, new RecordedSourceData(cache), null, CancellationToken.None);
             RoadsPlan plan = result.Plan.Roads ?? throw new Exception("roads not planned");
+            // WORLDENGINE_GREP: also print the road report entries holding this text (2026-12-04, hairpins).
+            if (Environment.GetEnvironmentVariable("WORLDENGINE_GREP") is string grep && grep.Length != 0)
+                foreach (ReportEntry e in result.Report.Layers.Single(l => l.Layer == Layer.Roads).Entries)
+                    if ((e.Feature + " " + e.Reason).IndexOf(grep, StringComparison.OrdinalIgnoreCase) >= 0) Console.WriteLine(e.Outcome + " " + e.Feature + ": " + e.Reason);
             string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
             var sb = new StringBuilder();
             foreach (RoadSubmission s in plan.Submissions)

@@ -1214,6 +1214,18 @@ namespace WorldEngine.Core.Import
             /// where it was; else the widest narrower type whose half width fits the bend is
             /// chosen; else the piece is left out with the reason.
             /// </summary>
+            /// <summary>The widest gap between the two ends of a hairpin that are made one point: each end moves half of it, within the 10 m limit.</summary>
+            public const double HairpinGapMetres = 20d;
+
+            /// <summary>How far a bend too tight to build may be eased off its mapped line (the sideways move limit).</summary>
+            public const double WideEaseMetres = 10d;
+
+            /// <summary>Bends eased further than half the road's width instead of being left out.</summary>
+            public int WideEased { get; private set; }
+
+            /// <summary>Hairpins too tight to build drawn as a sharp turn at one point instead of being left out.</summary>
+            public int Hairpins { get; private set; }
+
             public (int Eased, int Narrower, int Skipped) PreCheckBends() => PreCheckBends(_pieces.ToArray(), easeOnly: false);
 
             // Ticket-120: after a short piece was kept connected, its moved or refitted neighbours are only eased
@@ -1258,6 +1270,36 @@ namespace WorldEngine.Core.Import
                         && _nodes[piece.EndId].Pieces.Any(p => p != piece && p.Road.SourceId == piece.Road.SourceId && p.StartId == piece.EndId))
                     {
                         Note(piece, "kept a tight turn for placement because leaving it out would break the mapped one-way road");
+                        continue;
+                    }
+                    // Eased further than half its width, within the 10 m a road may be moved sideways (2026-12-04): a road a
+                    // few metres off its mapped bend instead of a gap in the road.
+                    foreach (double k in new[] { 0.75, 0.5, 0.25, 0d })
+                    {
+                        RoadPoint b = new RoadPoint(piece.A.X + (piece.B.X - piece.A.X) * k, piece.A.Z + (piece.B.Z - piece.A.Z) * k);
+                        RoadPoint c = new RoadPoint(piece.D.X + (piece.C.X - piece.D.X) * k, piece.D.Z + (piece.C.Z - piece.D.Z) * k);
+                        if (k == 0d) { b = new RoadPoint(piece.A.X + (piece.D.X - piece.A.X) / 3, piece.A.Z + (piece.D.Z - piece.A.Z) / 3); c = new RoadPoint(piece.A.X + 2 * (piece.D.X - piece.A.X) / 3, piece.A.Z + 2 * (piece.D.Z - piece.A.Z) / 3); }
+                        if (RoadCurveFit.MinimumRadius(piece.A, b, c, piece.D) < piece.Type.WidthMeters / 2d) continue;
+                        RoadPoint[] after = Samples(piece.A, b, c, piece.D, 32);
+                        double off = before.Max(s => DistanceToPolyline(s, after));
+                        if (off > WideEaseMetres || CurveLength(piece.A, b, c, piece.D) < Minimum(piece, piece.Type)) continue;
+                        piece.B = b; piece.C = c; piece.Measure();
+                        Note(piece, "a piece bending with a radius of " + Metres(radius) + ", tighter than the game builds, was eased into a gentler curve up to " + Metres(off) + " from its mapped line");
+                        eased++; WideEased++; done = true;
+                        break;
+                    }
+                    if (done) continue;
+                    // A hairpin (Navagio's cliff road, 2026-12-04): its two ends lie closer together than the road can turn
+                    // between, so they become one junction where the road turns back on itself, rather than a gap in the road.
+                    if (piece.StartId != piece.EndId && _nodes[piece.StartId].Degree == 2 && _nodes[piece.EndId].Degree == 2
+                        && Distance(piece.A, piece.D) <= HairpinGapMetres && CanMergeEnds(piece))
+                    {
+                        double length = piece.Length;
+                        Node keep = MergeNodes(piece, "a " + Metres(length) + " hairpin bending with a radius of " + Metres(radius)
+                            + ", tighter than half the width of any road type that fits it, was drawn as a sharp turn at one point (its two ends, "
+                            + Metres(Distance(piece.A, piece.D)) + " apart, became one), so the road stays in one piece");
+                        Hairpins++;
+                        EaseBends(keep.Pieces.ToArray());
                         continue;
                     }
                     Remove(piece);

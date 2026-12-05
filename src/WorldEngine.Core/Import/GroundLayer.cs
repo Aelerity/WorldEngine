@@ -164,7 +164,7 @@ namespace WorldEngine.Core.Import
                         double dx = (terrain.HeightAt(x + cell, z) - terrain.HeightAt(x - cell, z)) / (2 * cell);
                         double dz = (terrain.HeightAt(x, z + cell) - terrain.HeightAt(x, z - cell)) / (2 * cell);
                         double slope = Math.Atan(Math.Sqrt(dx * dx + dz * dz)) * 180 / Math.PI;
-                        double t = (slope - GroundPaintTable.SteepFadeStartDegrees) / (GroundPaintTable.SteepBareDegrees - GroundPaintTable.SteepFadeStartDegrees);
+                        double t = (slope - GroundPaintTable.SteepFadeStart) / (GroundPaintTable.SteepBare - GroundPaintTable.SteepFadeStart);
                         float keep = (float)(t <= 0 ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t));
                         fade[r * n + c] = keep;
                         if (keep == 0 && GroundPaintTable.For((GroundClass)classes[r * n + c], set) != null) localSteep++;
@@ -197,8 +197,8 @@ namespace WorldEngine.Core.Import
             }
             if (steep > 0)
                 report.Add(new ReportEntry(Outcome.Skipped, "Ground: steep slopes", Km2(steep * cellKm2) + " of the ground above steeper than "
-                    + GroundPaintTable.SteepBareDegrees.ToString("0", CultureInfo.InvariantCulture) + " degrees holds no paint (faded from "
-                    + GroundPaintTable.SteepFadeStartDegrees.ToString("0", CultureInfo.InvariantCulture) + " degrees), so the game's own rock shows", steep));
+                    + GroundPaintTable.SteepBare.ToString("0", CultureInfo.InvariantCulture) + " degrees holds no paint (faded from "
+                    + GroundPaintTable.SteepFadeStart.ToString("0", CultureInfo.InvariantCulture) + " degrees), so the game's own rock shows", steep));
             if (scattered > 0)
                 report.Add(new ReportEntry(Outcome.Skipped, "Ground: scattered trees", Km2(scattered * cellKm2) + " of tree cover that is no wood is left to the game's own grass (no forest floor): lone trees and single rows (under "
                     + (GroundPaintTable.ForestDensityLow * 100).ToString("0", CultureInfo.InvariantCulture) + "% tree cover within "

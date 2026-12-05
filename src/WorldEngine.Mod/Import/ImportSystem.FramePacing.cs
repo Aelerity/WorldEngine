@@ -49,6 +49,8 @@ namespace WorldEngine.Mod.Import
         public static string Read(string folder)
         {
             // Biome tuning of 2026-12-03 is on for every Import; biomes=classic and aridtown=off go back.
+            WorldEngine.Core.Ground.GroundPaintTable.SteepFadeStart = WorldEngine.Core.Ground.GroundPaintTable.SteepFadeStartDegrees; WorldEngine.Core.Ground.GroundPaintTable.SteepBare = WorldEngine.Core.Ground.GroundPaintTable.SteepBareDegrees;
+            WorldEngine.Core.Import.ClimatePlan.WindEnabled = false; WorldEngine.Core.Import.WaterLook.Enabled = true; WorldEngine.Core.Import.WaterLook.Trial = null; WorldEngine.Core.Import.ParkingAreas.Enabled = false; WorldEngine.Core.Import.ParkingAreas.BuildOne = false; WorldEngine.Core.Import.ParkingAreas.Latest = null; // on for every Import since 2026-12-04 (the owner); waterlook=off goes back
             WorldEngine.Core.Trees.TreeClimate.Tuned = true; WorldEngine.Core.Ground.GroundPaintTable.AridTown = new WorldEngine.Core.Ground.GroundPaint(3, 160);
             KeepVSync = false; BatchSize = 0; UnchangedAlone = false; UnchangedNear = false; RoadsPermanent = true; PathsPermanent = true; RailPermanent = true; PermanentPerFrame = 500000; Bridge.PermanentRoadSystem.SpreadCapMetres = 0f; WorldEngine.Core.Import.RoadSpread.CapMetres = 8d; WorldEngine.Core.Import.RoadSpread.SnapMetres = 6d; WorldEngine.Core.Import.RoadSpread.Narrow = true; WorldEngine.Core.Import.RoadSpread.Rounds = 12; WorldEngine.Core.Import.DoubledRoads.Enabled = true; Bridge.PermanentRoadSystem.ForkMoveMetres = 2.5f; Bridge.PermanentRoadSystem.StackMetres = 5d; Bridge.PermanentRoadSystem.SnapMetres = 0f; NarrowOverlaps = true; Bridge.PermanentRoadSystem.SpreadRounds = 12; Bridge.PermanentRoadSystem.ForkLengthMetres = 0f;
             // contacts=relieve: issue #81's relief of road surfaces running into a road they do not join (off by default).
@@ -76,6 +78,17 @@ namespace WorldEngine.Mod.Import
                     }
                     else if (name == "biomes" && value == "tuned") { WorldEngine.Core.Trees.TreeClimate.Tuned = true; set.Add("biomes=tuned"); }
                     else if (name == "biomes" && value == "classic") { WorldEngine.Core.Trees.TreeClimate.Tuned = false; set.Add("biomes=classic"); }
+                    else if (name == "steep" && value.Split(':') is string[] sp && sp.Length == 2
+                        && double.TryParse(sp[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double steepFade) && double.TryParse(sp[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double steepBare)
+                        && steepFade >= 10 && steepBare > steepFade && steepBare <= 89)
+                    {
+                        WorldEngine.Core.Ground.GroundPaintTable.SteepFadeStart = steepFade; WorldEngine.Core.Ground.GroundPaintTable.SteepBare = steepBare; set.Add("steep=" + value);
+                    }
+                    else if (name == "waterlook" && WorldEngine.Core.Import.WaterLook.TrialValues(value) != null) { WorldEngine.Core.Import.WaterLook.Trial = value; set.Add("waterlook=" + value); }
+                    else if (name == "parking" && value == "on") { WorldEngine.Core.Import.ParkingAreas.Enabled = true; set.Add("parking=on"); }
+                    else if (name == "parking" && value == "build") { WorldEngine.Core.Import.ParkingAreas.Enabled = true; WorldEngine.Core.Import.ParkingAreas.BuildOne = true; set.Add("parking=build"); }
+                    else if (name == "waterlook" && value == "off") { WorldEngine.Core.Import.WaterLook.Enabled = false; set.Add("waterlook=off"); }
+                    else if (name == "wind" && value == "on") { WorldEngine.Core.Import.ClimatePlan.WindEnabled = true; set.Add("wind=on"); }
                     else if (name == "aridtown" && value == "off") { WorldEngine.Core.Ground.GroundPaintTable.AridTown = null; set.Add("aridtown=off"); }
                     else if (name == "aridtown" && value.Length >= 3 && value[1] == ':' && value[0] >= '1' && value[0] <= '4'
                         && int.TryParse(value.Substring(2), NumberStyles.Integer, CultureInfo.InvariantCulture, out int townWeight) && townWeight >= 1 && townWeight <= 255)

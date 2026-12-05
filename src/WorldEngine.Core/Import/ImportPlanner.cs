@@ -76,6 +76,12 @@ namespace WorldEngine.Core.Import
             // the rail and path plans, which can alter the roads the upgrades will use.
             Task<StreetTrees>? streetTrees = request.Includes(Layer.RoadUpgrades) && roads?.SourceDataset != null
                 ? StreetTrees.DownloadAsync(context, source, token) : null;
+            // Parking lots on trial (experiments.txt "parking=on"): planned and reported only, nothing is built yet.
+            if (ParkingAreas.Enabled && request.Includes(Layer.Roads))
+            {
+                try { layers.Note(Layer.Roads, (await ParkingAreas.DownloadAsync(context, source, token).ConfigureAwait(false)).ReportLine()); }
+                catch (System.IO.IOException ex) { layers.Note(Layer.Roads, "Parking lots: the OpenStreetMap download failed (" + ex.Message + ")"); }
+            }
             // Rail and tram from the same download, right after the roads: tram lines along streets put tram tracks on them.
             RailPlan? rail = await layers.PlanAsync(Layer.Rail, entries => RailLayer.PlanAsync(request, context, source, progress, entries, token, transport, roads, waterPlan, terrain)).ConfigureAwait(false);
             if (rail?.StreetEndNote != null) layers.Note(Layer.Rail, rail.StreetEndNote);

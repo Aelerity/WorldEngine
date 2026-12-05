@@ -6,6 +6,20 @@ contain or adapt its code, its licence, and that licence's copyright notice
 and full text exactly as the project publishes them. The data the mod ships
 or downloads is listed after them, with its licence.
 
+World Engine itself is under the GNU General Public License, version 3 (see
+LICENSE). Code under the MIT licence listed below is included under the terms
+of its own licence, which the GPL allows.
+
+## Parking Lot Tool and Placemaker (technique only)
+
+- Parking Lot Tool, Paradox Mods 161156, and Placemaker, Paradox Mods 163638;
+  both GPL-3.0.
+- Used in: `src/WorldEngine.Mod/Bridge/ParkingLotWriter.cs` follows the
+  arrangement these mods use to make a parking space usable (the paved area
+  owns the stall markings through a carrier entity, and the aisle roads are
+  the area's sub-nets). The code is written independently; none of theirs is
+  included.
+
 ## Real World Maps: Overlay & Builder (cs2-map-overlay)
 
 - Link: https://github.com/carlosfloresortiz/cs2-map-overlay

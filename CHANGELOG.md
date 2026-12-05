@@ -1,5 +1,24 @@
 # Change log
 
+## 0.9.0-beta.4
+
+- Fixed: with port content installed, whole towns were built with harbour
+  gate roads instead of streets. Roads that belong to a building are never
+  used as streets.
+- A steep mountain torrent is carved as a dry bed instead of holding water
+  that stood metres deep on the slope and flooded the valley below
+  (Lauterbrunnen, Hanalei, Taesch).
+- Tight bends are eased, within 10 m of the mapped line, instead of leaving
+  a gap in the road; the two ends of a hairpin become one junction.
+- The water takes its look from the place: turquoise in the tropics, deep
+  blue on hot-summer Mediterranean coasts, murky on maps that are mostly a
+  big river, milky in glacier valleys, the fjord look on polar coasts.
+  Everywhere else it is unchanged.
+- The map theme follows the continent: North American in the Americas,
+  European elsewhere.
+- The code is now under the GNU General Public License, version 3. Earlier
+  versions were released under the MIT licence.
+
 ## 0.9.0-beta.3
 
 - Works with Cities: Skylines II 1.7.0. Earlier versions of the mod do not

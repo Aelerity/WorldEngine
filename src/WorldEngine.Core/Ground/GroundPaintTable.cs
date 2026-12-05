@@ -152,6 +152,12 @@ namespace WorldEngine.Core.Ground
         /// <summary>...and from this steepness hold none, so the game's own rock shows.</summary>
         public const double SteepBareDegrees = 40;
 
+        /// <summary>
+        /// Under trial (experiments.txt "steep=fade:bare", 2026-12-04; the two constants above until the owner has seen
+        /// it): the same two angles as used by an Import. Kauai's forested cliffs came out as bare tan rock.
+        /// </summary>
+        public static double SteepFadeStart = SteepFadeStartDegrees, SteepBare = SteepBareDegrees;
+
         /// <summary>Half-width of the soft edge between two looks, in cells of the class grid (about 17 m on a 14 km map).</summary>
         public const double SoftEdgeCells = 2.5;
 
