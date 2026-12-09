@@ -129,6 +129,8 @@ namespace WorldEngine.Core.Panel
             [ImportStep.Trees] = new StepRate(0.1, 0.000025),
             [ImportStep.NaturalResources] = new StepRate(4, 0.0002),
             [ImportStep.Climate] = new StepRate(0.5, 0),
+            [ImportStep.Fences] = new StepRate(2, 0),
+            [ImportStep.TransitStops] = new StepRate(2, 0),
             [ImportStep.WaterCheck] = new StepRate(6, 0.00025),
             [ImportStep.RoadCheck] = new StepRate(0.5, 0.0042),
         });
@@ -236,7 +238,7 @@ namespace WorldEngine.Core.Panel
         /// </summary>
         public static double Units(ImportStep step, WorkUnits work) => step switch
         {
-            ImportStep.Terrain or ImportStep.Water or ImportStep.Ground or ImportStep.Climate => 0d,
+            ImportStep.Terrain or ImportStep.Water or ImportStep.Ground or ImportStep.Climate or ImportStep.Fences or ImportStep.TransitStops => 0d,
             ImportStep.Rail => work.TrackPieces,
             ImportStep.Paths => work.PathPieces > 0d ? work.PathPieces + RoadPiecesPerPathUnit * work.RoadPieces : 0d,
             ImportStep.Trees => work.Trees,

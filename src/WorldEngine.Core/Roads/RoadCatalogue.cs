@@ -136,6 +136,19 @@ namespace WorldEngine.Core.Roads
         }
 
 
+        internal RoadType? FindAsymmetricStreet(RoadClass roadClass, int forward, int backward, bool bikeLanes) => VanillaTypes
+            .Where(t => !t.IsRoadBuilder && !t.OneWay && !t.Highway && t.BuildsOnGround && !t.UpgradeOnly
+                && (t.ForwardLanes == forward && t.BackwardLanes == backward
+                    || t.ForwardLanes == backward && t.BackwardLanes == forward))
+            .Select(t => (Type: t, Penalty: FamilyPenalty(roadClass, RoadTypeFamilies.Of(t))))
+            .Where(t => t.Penalty.HasValue)
+            .OrderBy(t => bikeLanes && t.Type.BikeLanes > 0 ? 0 : 1)
+            .ThenBy(t => t.Penalty)
+            .ThenBy(t => t.Type.WidthMeters)
+            .ThenBy(t => t.Type.PrefabId, StringComparer.Ordinal)
+            .Select(t => t.Type)
+            .FirstOrDefault();
+
         // Symmetric types only: a lane count per direction says nothing about an asymmetric
         // two-way type, so those are left for a later, explicit choice.
         private static int? LanesPerDirection(RoadType t)
@@ -546,6 +559,7 @@ namespace WorldEngine.Core.Roads
         public bool HasMedian { get; }
         public bool SupportsElevated { get; }
         public bool SupportsTunnel { get; }
+        internal bool HasAsymmetricLanes => !OneWay && ForwardLanes > 0 && BackwardLanes > 0 && ForwardLanes != BackwardLanes;
         internal bool HasAsymmetricLayout => !OneWay && ForwardLanes != BackwardLanes || Sidewalks == 1 || ParkingLanes == 1;
 
         /// <summary>

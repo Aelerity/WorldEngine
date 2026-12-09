@@ -26,6 +26,8 @@ namespace WorldEngine.Core.Panel
         OutsideConnections,
         RoadUpgrades,
         RoadNames,
+        TransitStops,
+        Fences,
         Trees,
         NaturalResources,
         Climate,
@@ -66,7 +68,7 @@ namespace WorldEngine.Core.Panel
         /// </summary>
         public static IReadOnlyList<ImportStep> For(IEnumerable<Layer> layers, bool recheckBuiltRoads)
         {
-            var selected = new HashSet<Layer>(layers);
+            var selected = new HashSet<Layer>(layers.Where(ImportPlan.ApplyOrder.Contains));
             bool roads = selected.Contains(Layer.Roads);
             return ((ImportStep[])Enum.GetValues(typeof(ImportStep))).Where(step => step switch
             {
@@ -117,10 +119,12 @@ namespace WorldEngine.Core.Panel
             Layer.CulDeSacs => plan.CulDeSacs != null,
             Layer.Rail => plan.Rail != null,
             Layer.Paths => plan.Paths != null,
+            Layer.Fences => plan.Fences != null,
             Layer.TrafficControl => plan.TrafficControl != null,
             Layer.OutsideConnections => plan.OutsideConnections != null,
             Layer.RoadUpgrades => plan.RoadUpgrades != null,
             Layer.RoadNames => plan.RoadNames != null,
+            Layer.TransitStops => plan.TransitStops != null,
             Layer.Trees => plan.Trees != null,
             Layer.NaturalResources => plan.NaturalResources != null,
             Layer.Climate => plan.Climate != null,

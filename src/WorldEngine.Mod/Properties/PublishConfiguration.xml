@@ -10,15 +10,20 @@ Game, Custom Maps.
 
 What it generates:
 
-- Terrain from real elevation data, with the sea, lakes and rivers filled with water.
+- Terrain from real elevation data, including national lidar where available in Japan and the Netherlands, and measured sea-floor depths where available.
+- Water for the sea, lakes and rivers.
 - Roads in their real layout: highways and ramps, streets, bridges, some tunnels, roundabouts, turning circles, traffic lights and signs.
 - Real street names on the roads.
 - Rail and tram tracks, pedestrian paths, and outside connections at the map edge.
 - Trees where the real forests, parks and street trees are, in species that fit the place's climate.
-- Ground paint, the place's climate, and natural resources.
+- Ground paint, including mapped rock, scree and tidal flats, and mapped fences and hedges outside built-up blocks.
+- The place's climate and natural resources.
 
-It does not build buildings, zoning, stations or stops. You get the land and
-the networks; the city is yours to build.
+Try **Parking lots (trial)** under **Advanced → Roads** to add parking spaces
+and drive aisles to mapped surface lots.
+
+Buildings, zoning and stations are outside this beta's scope. The Transit stops
+Layer is held back until it works reliably.
 
 This is a beta, and the roads are not perfect. Real road networks are
 complicated and the game is strict about what it accepts. Most roads come out
@@ -55,18 +60,20 @@ To report a problem, press Report a problem on the panel's finished screen: it m
 Map data: © OpenStreetMap contributors (ODbL), OpenFreeMap and OpenMapTiles,
 ESA WorldCover (CC BY 4.0), Copernicus DEM, USGS 3DEP and MRDS, NASA POWER, and
 the Köppen-Geiger maps of Beck et al. (CC BY 4.0). The full credits are in the
-panel and in the README. Code under the GPL-3.0 licence. Built with AI assistance.
+panel and in the README. National elevation comes from GSI Japan and AHN /
+Rijkswaterstaat via PDOK. Measured sea-floor data comes from NOAA NCEI and
+EMODnet. Code under the GPL-3.0 licence. Built with AI assistance.
 
 Source code: https://github.com/Aelerity/WorldEngine</LongDescription>
   <Thumbnail Value='' />
   <Screenshot Value='' />
   <Tag Value='' />
   <ForumLink Value='' />
-  <ModVersion Value='0.9.0-beta.4' />
+  <ModVersion Value='0.9.0-beta.5' />
   <GameVersion Value='1.7.*' />
   <Dependency Id='' />
   <RequiredDLC Value='' />
-  <ChangeLog Value='Fixed: with port content installed, streets were built with harbour gate roads. Steep mountain torrents are carved as dry beds instead of flooding the valley. Tight bends are eased instead of leaving gaps. The water takes its look from the place: turquoise in the tropics, deep blue on hot Mediterranean coasts, murky on big rivers, milky in glacier valleys. The map theme follows the continent. The code is now under the GPL-3.0 licence. See CHANGELOG.md.' />
+  <ChangeLog Value='### New looks&#10;&#10;- Mapped rock, scree and tidal-flat ground paint, fences and hedges, and the real sea floor are on by default. Each can be switched off.&#10;- Mapped trees grow at their OpenStreetMap locations. Gardens and mangroves get trees, and dry climates get vegetation better suited to the region.&#10;&#10;### Terrain&#10;&#10;- National lidar terrain is now the default where available in Japan and the Netherlands. Dutch building and water gaps are filled from the surrounding ground, with a blend into fallback terrain at the coverage edge.&#10;- Light smoothing keeps more low embankments and gentle rises. Where USGS elevation has no coverage, the Import falls back to Copernicus.&#10;&#10;### Roads and parking&#10;&#10;- Try **Parking lots (trial)** under **Advanced → Roads**. It builds usable parking spaces on mapped surface lots and adds aisles where needed. Rows are straighter and line up across neighbouring aisles.&#10;- Streets can match unequal lane counts in each direction. Where lane counts are missing, short links can take them from the connected street.&#10;- The legacy highway junction merge now respects the 20 m move limit. One Honolulu H201 fallback merge retains a documented 10.8 m sideways move.&#10;&#10;### Removed&#10;&#10;- The canopy tree preview and Decorative buildings were dropped.&#10;- The Transit stops Layer is held back until it works reliably. Rail and tram tracks are still available.&#10;&#10;### Fixes&#10;&#10;- Short street links and coastal bridge approaches are more likely to stay connected. Paired through roads at Honolulu&apos;s Ward junctions keep their separate approaches.&#10;- The road re-check ignores obstructions that only block the editor and reports what a refused road would hit.' />
   <ExternalLink Type='github' Url='https://github.com/Aelerity/WorldEngine' />
   <AccessLevel Value='Public' />
 </Publish>

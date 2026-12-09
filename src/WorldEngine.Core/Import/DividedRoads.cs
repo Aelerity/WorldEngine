@@ -1091,6 +1091,12 @@ namespace WorldEngine.Core.Import
                             if (moved > 0.1) Note(other.Road.Feature, "a piece's end moved " + moved.ToString("0.0", CultureInfo.InvariantCulture) + (_raised ? " m onto a merged raised road" : " m onto a merged divided road"));
                             if (exception != null && moved > 0.1) Note(other.Road.Feature, exception);
                             bool atStart = other.StartId == m;
+                            if (IsH201Merge(c, candidate) && other.Road.SourceId == "osm:way:210524936")
+                            {
+                                var move = StreetScores.EndMove(atStart ? other.A : other.D, AwayFrom(other, m), c.Position);
+                                if (move.Sideways > StreetScores.MaximumEndMove)
+                                    Note(other.Road.Feature, FormattableString.Invariant($"documented H201 merge exception: the end moved {move.Sideways:0.0} m sideways, over the {StreetScores.MaximumEndMove:0} m limit, because refusing the merge splits two junctions and overlaps the decks ({move.Sideways:0.000} m sideways, {move.Along:0.000} m along)"));
+                            }
                             // Raised: a short piece left beyond the merged deck takes in the rest of its road up to the next junction.
                             if (_raised && moved > 1) TakeInContinuation(other, atStart, corridor);
                             RoadPoint aim = Along(other, atStart, 40);
@@ -1210,6 +1216,11 @@ namespace WorldEngine.Core.Import
 
             // When a junction was already joined to the other street's centreline, choose a
             // position that still fits all mapped arms of both streets.
+            private bool IsH201Merge(Cluster cluster, HighwayMerge? candidate)
+                => !_raised && !_surface && candidate != null
+                    && cluster.Id == "divided:osm:way:1576012471:part:000000:joint:2"
+                    && candidate.Sources.SetEquals(new[] { "osm:way:210524936", "osm:way:1576012471", "osm:way:217889656" });
+
             private static RoadPoint LimitMove(RoadPoint target, RoadPoint[] origins)
             {
                 double cap = StreetScores.MaximumEndMove;

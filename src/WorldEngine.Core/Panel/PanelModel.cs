@@ -26,8 +26,8 @@ namespace WorldEngine.Core.Panel
         {
             ("area", new[] { "place", "scaleStepper" }),
             ("build", new[] { "layers" }),
-            ("look", new[] { "treeDensity", "smoothing" }),
-            ("roads", new[] { "roadClasses", "roadBuilder" }),
+            ("look", new[] { "treeDensity", "smoothing", "mappedGroundPaint", "realSeaFloor" }),
+            ("roads", new[] { "roadClasses", "roadBuilder", "parkingLots" }),
             ("developer", new[] { "developer" }),
         };
 
@@ -41,7 +41,7 @@ namespace WorldEngine.Core.Panel
             (PanelTexts.WaterLayers, new[] { Layer.Water }),
             (PanelTexts.RoadLayers, new[] { Layer.Roads, Layer.RoadNames, Layer.TrafficControl, Layer.CulDeSacs, Layer.Roundabouts, Layer.RoadUpgrades, Layer.Paths, Layer.OutsideConnections }),
             (PanelTexts.RailLayers, new[] { Layer.Rail }),
-            (PanelTexts.NatureLayers, new[] { Layer.Trees, Layer.NaturalResources }),
+            (PanelTexts.NatureLayers, new[] { Layer.Trees, Layer.Fences, Layer.NaturalResources }),
         };
         /// <summary>Go to is only on the finished screen (ticket #96).</summary>
         private static readonly string[] ImportingSections = { "progress" };
@@ -97,13 +97,13 @@ namespace WorldEngine.Core.Panel
             if (input == null) throw new ArgumentNullException(nameof(input));
             bool busy = input.Busy;
             bool idle = !busy;
-            var layers = new HashSet<Layer>(input.Layers);
+            var layers = new HashSet<Layer>(input.Layers.Where(ImportPlan.ApplyOrder.Contains));
             int step = ScaleStepIndex(input.ScalePercent);
             bool roadBuilder = input.RoadBuilderPresent;
             bool roadBuilderUsable = roadBuilder && input.RoadBuilderReason.Length == 0;
             PanelState state = StateOf(input);
             var openGroups = new HashSet<string>(input.OpenGroups, StringComparer.Ordinal);
-            PanelControl[] layerControls = PanelDefaults.Layers.Select(l => Checkbox(l.ToString(), PanelTexts.LayerLabel(l), layers.Contains(l), idle, PanelTexts.LayerTooltip(l))).ToArray();
+            PanelControl[] layerControls = PanelDefaults.AllLayers.Select(l => Checkbox(l.ToString(), PanelTexts.LayerLabel(l), layers.Contains(l), idle, PanelTexts.LayerTooltip(l))).ToArray();
             bool place = HasPlace(input);
             PlaceCheck? check = CurrentCheck(input);
             int suggested = SuggestedPercent(check);
@@ -152,6 +152,9 @@ namespace WorldEngine.Core.Panel
                 ForceInvalidShape = Checkbox("forceInvalidShape", PanelTexts.ForceInvalidShape, input.ForceInvalidShape, idle, PanelTexts.ForceInvalidShapeTooltip),
                 RecheckBuiltRoads = Checkbox("recheckBuiltRoads", PanelTexts.RecheckBuiltRoads, input.RecheckBuiltRoads, idle, PanelTexts.RecheckBuiltRoadsTooltip),
                 DiagnosticTables = Checkbox("diagnosticTables", PanelTexts.DiagnosticTables, input.DiagnosticTables, idle, PanelTexts.DiagnosticTablesTooltip),
+                ParkingLots = Checkbox("parkingLots", PanelTexts.ParkingLots, input.ParkingLots, idle, PanelTexts.ParkingLotsTooltip),
+                MappedGroundPaint = Checkbox("mappedGroundPaint", PanelTexts.MappedGroundPaint, input.MappedGroundPaint, idle, PanelTexts.MappedGroundPaintTooltip),
+                RealSeaFloor = Checkbox("realSeaFloor", PanelTexts.RealSeaFloor, input.RealSeaFloor, idle, PanelTexts.RealSeaFloorTooltip),
                 // Ticket #88: without Road Builder the option is hidden and carries no text; when present but unusable it says why.
                 RoadBuilder = roadBuilder
                     ? Checkbox("useRoadBuilder", PanelTexts.UseRoadBuilder, UsesRoadBuilder(input), idle && roadBuilderUsable, PanelTexts.RoadBuilderTooltip)

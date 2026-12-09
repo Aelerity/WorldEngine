@@ -22,10 +22,18 @@ namespace WorldEngine.Core.Import
     {
         internal ParkingArea(long wayId, ParkingLotLayout layout, IReadOnlyList<IReadOnlyList<RoadPoint>> mappedAisles) { WayId = wayId; Layout = layout; MappedAisles = mappedAisles; }
         /// <summary>The mapped parking aisles with a point inside the lot, for laying it out again with the game's own sizes.</summary>
-        public IReadOnlyList<IReadOnlyList<RoadPoint>> MappedAisles { get; }
+        public IReadOnlyList<IReadOnlyList<RoadPoint>> MappedAisles { get; private set; }
+        /// <summary>True when the lot has no mapped aisle and <see cref="ParkingAisles"/> drew its aisles: they then stand in <see cref="MappedAisles"/>.</summary>
+        public bool DrawnAisles { get; private set; }
+        /// <summary>Lays the lot out again on the aisles given, which are built as roads.</summary>
+        internal void UseAisles(IReadOnlyList<IReadOnlyList<RoadPoint>> lines, bool drawn)
+        {
+            MappedAisles = lines; DrawnAisles = drawn;
+            Layout = ParkingLots.Layout(Layout.Outline, lines, ParkingAisles.GameSpec());
+        }
         public long WayId { get; }
         public string SourceId => "osm:way:" + WayId.ToString(CultureInfo.InvariantCulture);
-        public ParkingLotLayout Layout { get; }
+        public ParkingLotLayout Layout { get; private set; }
     }
 
     /// <summary>
@@ -42,6 +50,9 @@ namespace WorldEngine.Core.Import
 
         /// <summary>Trial (experiments.txt "parking=build"): one laid-out lot is also built in the game, to look at.</summary>
         public static bool BuildOne;
+
+        /// <summary>Trial (experiments.txt "parking=all"): every lot laid out on a mapped aisle is built.</summary>
+        public static bool BuildAll;
 
         /// <summary>The areas of the last download, for the game side of the trial.</summary>
         public static ParkingAreas? Latest;
@@ -63,7 +74,8 @@ namespace WorldEngine.Core.Import
             ParkingArea[] laid = Areas.Where(a => a.Layout.Skipped.Length == 0).ToArray();
             string line = "Parking lots (planned only, not built yet): " + Areas.Count.ToString("N0", CultureInfo.InvariantCulture) + " mapped surface lots, "
                 + laid.Length.ToString("N0", CultureInfo.InvariantCulture) + " laid out with " + laid.Sum(a => a.Layout.Stalls.Count).ToString("N0", CultureInfo.InvariantCulture) + " stalls ("
-                + laid.Count(a => a.Layout.Aisles.Any(x => x.Mapped)).ToString("N0", CultureInfo.InvariantCulture) + " on their mapped aisles)";
+                + laid.Count(a => !a.DrawnAisles && a.Layout.Aisles.Any(x => x.Mapped)).ToString("N0", CultureInfo.InvariantCulture) + " on their mapped aisles, "
+                + laid.Count(a => a.DrawnAisles).ToString("N0", CultureInfo.InvariantCulture) + " on aisles the mod built)";
             foreach (var group in Areas.Where(a => a.Layout.Skipped.Length != 0).GroupBy(a => a.Layout.Skipped).OrderByDescending(g => g.Count()))
                 line += "; " + group.Count().ToString("N0", CultureInfo.InvariantCulture) + " left out: " + group.Key;
             if (NotSurface > 0) line += "; " + NotSurface.ToString("N0", CultureInfo.InvariantCulture) + " parking buildings or underground parking not drawn as lots";
@@ -129,7 +141,7 @@ namespace WorldEngine.Core.Import
                 double minX = ring.Min(p => p.X), maxX = ring.Max(p => p.X), minZ = ring.Min(p => p.Z), maxZ = ring.Max(p => p.Z);
                 RoadPoint[][] inside = raw.Aisles.Values
                     .Where(a => a.Any(p => p.X >= minX && p.X <= maxX && p.Z >= minZ && p.Z <= maxZ && ParkingLots.Inside(ring, p))).ToArray();
-                areas.Add(new ParkingArea(lot.Key, ParkingLots.Layout(lot.Value, inside), inside));
+                areas.Add(new ParkingArea(lot.Key, ParkingLots.Layout(lot.Value, inside, ParkingAisles.GameSpec()), inside));
             }
             return new ParkingAreas(areas, raw.NotSurface, raw.NotClosed);
         }

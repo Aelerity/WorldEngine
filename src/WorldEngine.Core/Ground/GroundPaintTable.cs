@@ -240,6 +240,14 @@ namespace WorldEngine.Core.Ground
             }
         }
 
+        /// <summary>The preview paint of a mapped subclass. WorldCover's broad bare class also includes sparse plants.</summary>
+        internal static byte MappedPaintSlot(string? landClass, string? subclass)
+        {
+            if (landClass == "rock" && (subclass == "bare_rock" || subclass == "scree")) return DirtSlot;
+            if (landClass == "wetland" && (subclass == "tidalflat" || subclass == "mud")) return SandSlot;
+            return 0;
+        }
+
         /// <summary>Where OpenStreetMap features overlap, the higher rank wins.</summary>
         public static int Rank(GroundClass kind) =>
             kind == GroundClass.Sand ? 6 : kind == GroundClass.Bare ? 5 : kind == GroundClass.Wetland ? 4

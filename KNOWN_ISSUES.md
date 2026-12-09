@@ -1,6 +1,6 @@
 # Known issues
 
-These are the limits of World Engine 0.9.0-beta.4 that you will meet. The
+These are the limits of World Engine 0.9.0-beta.5 that you will meet. The
 numbers come from measured runs on the places named; other places will differ,
 and none of them is a promise.
 
@@ -33,6 +33,11 @@ map ("Roads you can't change in a city without the Anarchy mod: N of M (P%)").
 
 Where motorways and ramps cross over each other on steep ground, many roads
 come out rough. On Chongqing about 13 percent of the roads were rough.
+In very dense places such as Chongqing, one end of a raised road can still
+move a long way onto a merged deck.
+
+One H201 freeway merge in Honolulu can move a road end 10.8 m sideways.
+The Import report names this exception when it occurs.
 
 ## Tunnels are partial
 
@@ -42,7 +47,8 @@ that were left out or built rough.
 ## Rail is weak in dense cities
 
 Surface railway and tram tracks are built, but in dense city centres expect
-gaps and rough pieces. Stations, stops and subway lines are not built.
+gaps and rough pieces. The Transit stops Layer is held back for this beta.
+Stations and subway lines are also unavailable.
 
 ## Cliffs show the game's own rock colour
 

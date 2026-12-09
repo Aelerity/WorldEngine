@@ -36,7 +36,8 @@ namespace WorldEngine.Core.Ground
             switch (zone.Group)
             {
                 case ClimateGroup.Tropical: return TerrainSet.Tropical;
-                case ClimateGroup.Arid: return TerrainSet.Arid;
+                case ClimateGroup.Arid:
+                case ClimateGroup.ColdSteppe: return TerrainSet.Arid;
                 case ClimateGroup.BorealAlpine:
                 case ClimateGroup.Polar: return TerrainSet.Alpine;
                 default: return TerrainSet.Temperate;

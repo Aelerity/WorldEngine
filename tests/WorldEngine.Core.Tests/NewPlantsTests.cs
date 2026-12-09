@@ -108,6 +108,46 @@ namespace WorldEngine.Core.Tests
             Check(Ground.GroundPaintTable.For(Ground.GroundClass.FarmlandPloughed, Ground.TerrainSet.Alpine) == null && Ground.GroundPaintTable.For(Ground.GroundClass.FarmlandPloughed, Ground.TerrainSet.Temperate) != null,
                 "ploughed fields are not painted with the alpine set's gravel"); checks++;
             Check(Ground.GroundPaintTable.For(Ground.GroundClass.Sand, Ground.TerrainSet.Tropical)!.Slot == Ground.GroundPaintTable.SandSlot, "sand is slot 4 in every set"); checks++;
+            // 2026-12-05: cool highlands of dry country (the owner: Tusayan, Arizona and a canyon on the Wasatch Plateau came out as
+            // linden, hickory and spruce forest). Their own rain makes them the cold dry interior: pine leads, the arid ground set.
+            {
+                double[] Even(double v) => System.Linq.Enumerable.Repeat(v, 12).ToArray();
+                TreeClimate tusayan = TreeClimate.For(17, TreeRegion.NorthAmerica).WithRain(Even(11.57), Even(324d / 12), 35.97);
+                TreeClimate wasatch = TreeClimate.For(26, TreeRegion.NorthAmerica).WithRain(Even(6.65), Even(349d / 12), 39.13);
+                TreeClimate minneapolis = TreeClimate.For(25, TreeRegion.NorthAmerica).WithRain(Even(8), new double[] { 20, 20, 45, 65, 95, 110, 105, 110, 80, 60, 40, 30 }, 44.98);
+                TreeClimate yosemite = TreeClimate.For(18, TreeRegion.NorthAmerica).WithRain(Even(10), new double[] { 160, 150, 130, 70, 35, 10, 5, 3, 15, 50, 110, 170 }, 37.74);
+                TreeClimate davisRain = TreeClimate.For(8, TreeRegion.NorthAmerica).WithRain(Even(16.5), Even(40), 38.54);
+                Check(tusayan.Group == ClimateGroup.ColdSteppe && wasatch.Group == ClimateGroup.ColdSteppe, "Tusayan and the Wasatch Plateau are the cold dry interior: " + tusayan.Describe() + " / " + wasatch.Describe()); checks++;
+                Check(Ground.TerrainSets.For(tusayan, 35.97, -112.13, 2000, 700) == Ground.TerrainSet.Arid && Ground.TerrainSets.For(wasatch, 39.13, -111.26, 2400, 995) == Ground.TerrainSet.Arid, "both get the arid ground, not the alpine or temperate one"); checks++;
+                Check(minneapolis.Group == ClimateGroup.TemperateContinental && yosemite.Group == ClimateGroup.TemperateContinental && davisRain.Group == ClimateGroup.Mediterranean,
+                    "Minneapolis, Yosemite and Davis keep their climate: " + minneapolis.Describe() + " / " + yosemite.Describe()); checks++;
+                Check(Ground.TerrainSets.For(yosemite, 1900, 1000) == Ground.TerrainSet.Alpine, "Yosemite keeps the alpine ground"); checks++;
+                TreeSpeciesInfo Of(TreeGenus g) => System.Linq.Enumerable.First(TreeSpeciesInfo.BaseGame, x => x.Genus == g && x.Region == TreeRegion.Other);
+                Check(tusayan.Weight(Of(TreeGenus.Pine)) > 3 * tusayan.Weight(Of(TreeGenus.Oak)) && tusayan.Weight(Of(TreeGenus.Pine)) > 10 * tusayan.Weight(Of(TreeGenus.Spruce)) && tusayan.TreeCoverKeep <= 0.5, "pine leads there, with next to no spruce, and half the tree cover"); checks++;
+                // The sweep of 2026-12-05 (42 places): mild-winter steppe is dry Mediterranean, a Mediterranean place clearly under the dry
+                // limit takes a dry share (the owner's choice), cacti grow only in the Americas, eucalyptus leads Australia.
+                double[] Curve(double low, double high) => System.Linq.Enumerable.Range(0, 12).Select(m => low + (high - low) * (1 - Math.Cos((m - 0.5) * Math.PI / 6)) / 2).ToArray();
+                double[] WinterRain(double total) => new[] { 0.19, 0.17, 0.14, 0.07, 0.03, 0.01, 0.0, 0.0, 0.02, 0.06, 0.13, 0.18 }.Select(x => x * total).ToArray();
+                TreeClimate madrid = TreeClimate.For(7, TreeRegion.Europe).WithRain(Curve(4, 24), Even(447d / 12), 40.42, -3.70);
+                TreeClimate losAngeles = TreeClimate.For(8, TreeRegion.NorthAmerica).WithRain(Curve(12, 23), Even(332d / 12), 34.05, -118.24);
+                TreeClimate ankara = TreeClimate.For(8, TreeRegion.Other).WithRain(Curve(-2, 23), Even(419d / 12), 39.93, 32.86);
+                TreeClimate davisDry = TreeClimate.For(8, TreeRegion.NorthAmerica).WithRain(Curve(8, 25), WinterRain(563), 38.54, -121.74);
+                TreeClimate cairo = TreeClimate.For(4, TreeRegion.Other).WithRain(Curve(12, 30), Even(5), 30.04, 31.24);
+                TreeClimate sydney = TreeClimate.For(14, TreeRegion.Other).WithRain(Curve(14, 24), Even(74), -33.87, 151.21);
+                TreeClimate phoenix = TreeClimate.For(4, TreeRegion.NorthAmerica).WithRain(Curve(11, 34), Even(21), 33.45, -112.07);
+                Check(madrid.Group == ClimateGroup.Mediterranean && madrid.TreeCoverKeep < 1 && madrid.Weight(Of(TreeGenus.Pine)) > madrid.Weight(Of(TreeGenus.Oak)), "Madrid is Mediterranean with the dry interior: " + madrid.Describe()); checks++;
+                Check(losAngeles.Group == ClimateGroup.Mediterranean && losAngeles.TreeCoverKeep < 0.8 && ankara.Group == ClimateGroup.Mediterranean && ankara.TreeCoverKeep < 0.9 && ankara.TreeCoverKeep > losAngeles.TreeCoverKeep,
+                    "Los Angeles and Ankara take a dry share: " + losAngeles.Describe() + " / " + ankara.Describe()); checks++;
+                Check(davisDry.TreeCoverKeep == 1 && davisDry.Describe() == TreeClimate.For(8, TreeRegion.NorthAmerica).Describe(), "Davis is left as it was: " + davisDry.Describe()); checks++;
+                TreeSpeciesInfo cactus = new TreeSpeciesInfo("Cactus01", 6f), eucalyptus = new TreeSpeciesInfo("EucalyptusTree01", 20f);
+                if (cactus.Genus == TreeGenus.Cactus && eucalyptus.Genus == TreeGenus.Eucalyptus)
+                {
+                    Check(cairo.Weight(cactus) < 0.1 * phoenix.Weight(cactus), "Cairo has next to no cactus, Phoenix has"); checks++;
+                    Check(sydney.Weight(eucalyptus) > 3 * sydney.Weight(Of(TreeGenus.Oak)) && cairo.Weight(eucalyptus) < 2, "eucalyptus leads Sydney"); checks++;
+                }
+                else throw new Exception("FAIL  the test names for cactus and eucalyptus are not read as those families: " + cactus.Genus + ", " + eucalyptus.Genus);
+                Check(TreeClimate.For(7, TreeRegion.NorthAmerica).Group == ClimateGroup.ColdSteppe && TreeClimate.For(4, TreeRegion.NorthAmerica).Group == ClimateGroup.Arid, "cold steppe (BSk) is the cold dry interior, hot desert stays arid"); checks++;
+            }
             Console.WriteLine("New plants tests: PASS (" + checks + " checks)");
             return checks;
         }
