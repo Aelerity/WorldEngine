@@ -571,6 +571,7 @@ namespace WorldEngine.Core.Panel
             ImportStep.Trees => "Planting trees",
             ImportStep.NaturalResources => "Placing natural resources",
             ImportStep.Climate => "Setting the climate",
+            ImportStep.Parking => "Building parking lots",
             ImportStep.WaterCheck => "Checking the lakes and rivers hold water",
             _ => "Checking the built roads",
         };
@@ -586,6 +587,10 @@ namespace WorldEngine.Core.Panel
         /// <summary>The small bar's label with the time left once there is a number: "name, step N of M, about 14 minutes left".</summary>
         public static string MiniBarLine(int number, int count, ImportStep step, double? secondsLeft) =>
             MiniBarLine(number, count, step) + (secondsLeft == null ? string.Empty : ", " + About(secondsLeft.Value) + " left");
+
+        public static string ParkingProgress(int finished, int total) =>
+            StepName(ImportStep.Parking) + ": " + finished.ToString("N0", CultureInfo.InvariantCulture)
+            + " of " + total.ToString("N0", CultureInfo.InvariantCulture);
 
         public static string ElapsedLine(TimeSpan elapsed) => "Time elapsed: " + Clock(elapsed);
 
@@ -613,7 +618,8 @@ namespace WorldEngine.Core.Panel
 
         /// <summary>A Layer that could not be planned or failed on the map, named while the rest of the Import carries on.</summary>
         public static string ProblemLine(LayerProblem problem) =>
-            LayerLabel(problem.Layer) + (problem.WhilePlanning ? " could not be planned: " : " could not be placed on the map: ")
+            LayerLabel(problem.Layer) + (problem.Partial ? " were skipped in part of the map: "
+                : problem.WhilePlanning ? " could not be planned: " : " could not be placed on the map: ")
             + problem.Reason.Trim().TrimEnd('.') + ". The rest carries on.";
 
         /// <summary>A latitude or longitude as the Go to targets and the camera line show it.</summary>

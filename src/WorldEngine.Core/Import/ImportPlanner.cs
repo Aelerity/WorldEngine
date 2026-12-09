@@ -83,13 +83,17 @@ namespace WorldEngine.Core.Import
                 {
                     ParkingAreas parking = await ParkingAreas.DownloadAsync(context, source, token).ConfigureAwait(false);
                     // Lots with no built aisle get aisle roads here, before anything else is planned on the roads (parking=all only).
-                    if (ParkingAreas.BuildAll && roads != null && request.RoadCatalogue != null)
+                    if (ParkingAreas.BuildAll)
                     {
-                        string aisles = string.Empty;
-                        layers.Amend(Layer.Roads, entries => aisles = ParkingAisles.Apply(roads, parking, request.RoadCatalogue, entries,
-                            terrain == null ? (Func<double, double, double>?)null : terrain.HeightAt, waterPlan, request.MapSizeMetres / 2d,
-                            note => layers.Note(Layer.Roads, note)));
-                        layers.Note(Layer.Roads, aisles);
+                        ParkingAreas trial = parking.LimitTrial();
+                        if (roads != null && request.RoadCatalogue != null)
+                        {
+                            string aisles = string.Empty;
+                            layers.Amend(Layer.Roads, entries => aisles = ParkingAisles.Apply(roads, trial, request.RoadCatalogue, entries,
+                                terrain == null ? (Func<double, double, double>?)null : terrain.HeightAt, waterPlan, request.MapSizeMetres / 2d,
+                                note => layers.Note(Layer.Roads, note)));
+                            layers.Note(Layer.Roads, aisles);
+                        }
                     }
                     layers.Note(Layer.Roads, parking.ReportLine());
                 }

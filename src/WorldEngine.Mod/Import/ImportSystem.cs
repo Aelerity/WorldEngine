@@ -68,6 +68,7 @@ namespace WorldEngine.Mod.Import
         private EntityQuery _existingTrees;
         private EntityQuery _existingBuildings;
         private readonly System.Diagnostics.Stopwatch _layerTimer = new System.Diagnostics.Stopwatch();
+        private long _lastImportFrame;
         private readonly System.Diagnostics.Stopwatch _importTimer = new System.Diagnostics.Stopwatch();
         private readonly Dictionary<Layer, TimeSpan> _applyTiming = new Dictionary<Layer, TimeSpan>();
         private ImportPlanningTiming? _planningTiming;
@@ -215,7 +216,7 @@ namespace WorldEngine.Mod.Import
             _panel.RoadClasses = _roadClasses;
             _panel.RecheckBuiltRoads = _recheckBuiltRoads;
             _panel.DiagnosticTables = _diagnosticTables;
-            _panel.ParkingLots = _wantParkingLots;
+            _panel.ParkingLots = _step == Step.Idle ? _wantParkingLots : ParkingRequested;
             _panel.MapSizeMetres = PlayableWidth();
             _panel.Elapsed = _importTimer.Elapsed;
             // The time left needs when each step began (ticket #93).
@@ -250,6 +251,13 @@ namespace WorldEngine.Mod.Import
         protected override void OnUpdate()
         {
             base.OnUpdate();
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (_lastImportFrame != 0)
+            {
+                double seconds = (double)(now - _lastImportFrame) / System.Diagnostics.Stopwatch.Frequency;
+                if (seconds >= 3d) ImportLog.Write("Slow Import frame during " + _panel.Step + ": " + seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s");
+            }
+            _lastImportFrame = _step == Step.Idle ? 0 : now;
             _inlandWriter.Settle();
             StepWaterWatch();
             StepPlaceCheck();
@@ -367,6 +375,7 @@ namespace WorldEngine.Mod.Import
                     }
                     if (_applyIndex >= _applies.Count)
                     {
+                        if (!StepParking()) return;
                         // The panel's last steps: the water check, then the road warnings and the check of built roads (its own step only when switched on).
                         if (_request!.Includes(Layer.Water)) ShowStep(ImportStep.WaterCheck);
                         if (!StepWaterCheck()) return;
@@ -441,7 +450,7 @@ namespace WorldEngine.Mod.Import
             if (plan.Trees != null) yield return new LayerApply(Layer.Trees, () => ApplyTrees(plan.Trees));
             // The game counts the planted trees as forest. A Cancel drops the wait for the read-back.
             if (plan.NaturalResources != null) yield return new LayerApply(Layer.NaturalResources, () => ApplyNaturalResources(plan.NaturalResources));
-            if (plan.Climate != null) yield return new LayerApply(Layer.Climate, () => ParkingTrial() && ApplyClimate(plan.Climate, plan.Water));
+            if (plan.Climate != null) yield return new LayerApply(Layer.Climate, () => ApplyClimate(plan.Climate, plan.Water));
         }
 
         private WaterPlan? _startTilesWater;
@@ -883,7 +892,8 @@ namespace WorldEngine.Mod.Import
             _request = null;
             _report = null;
             _applies = new List<LayerApply>();
-            _runner.Clear(); // a tree batch queued before a Cancel is dropped
+            _runner.Clear(); // a tree or parking batch queued before a Cancel is dropped
+            ResetParking();
             ForgetGround();
             _waterCheckPlan = null;
             _roadWarnings = null;

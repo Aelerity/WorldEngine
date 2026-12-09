@@ -124,13 +124,14 @@ namespace WorldEngine.Core.Trees
         private bool Australia => _latitude >= -45d && _latitude <= -9d && _longitude >= 110d && _longitude <= 156d;
 
         private TreeClimate(int code, TreeRegion region, string source, double latitudeDegrees = double.NaN, double longitudeDegrees = double.NaN,
-            ClimateGroup dryGroup = ClimateGroup.ColdSteppe, double dryShare = 0d)
+            ClimateGroup dryGroup = ClimateGroup.ColdSteppe, double dryShare = 0d, bool mildDryCoast = false)
         {
             Code = Math.Max(0, code);
             Region = region;
             Source = source;
             _latitude = latitudeDegrees; _longitude = longitudeDegrees;
-            _blend = BlendOf(code);
+            MildDryCoast = mildDryCoast;
+            _blend = mildDryCoast ? new[] { (ClimateGroup.Mediterranean, 1d) } : BlendOf(code);
             if (Tuned && _blend.Length == 1 && _blend[0].Group == ClimateGroup.Polar && Math.Abs(latitudeDegrees) < AlpineTundraLatitude)
                 _blend = new[] { (ClimateGroup.BorealAlpine, 1d) };
             if (dryShare > 0d)
@@ -151,6 +152,11 @@ namespace WorldEngine.Core.Trees
 
         /// <summary>The main climate group.</summary>
         public ClimateGroup Group { get; }
+
+        /// <summary>Steppe near the coast and Mediterranean climate, with mild winters and rainfall near the dry limit.</summary>
+        public bool MildDryCoast { get; }
+
+        internal bool HasAridBlend => _blend.Any(part => part.Group == ClimateGroup.Arid);
 
         public TreeRegion Region { get; }
 
@@ -249,7 +255,8 @@ namespace WorldEngine.Core.Trees
         /// the warm half of the year, 0 when 70% falls in the cold half and 140 otherwise. A temperate continental or
         /// boreal zone whose rain is at most <see cref="DryRatio"/> times that limit becomes the cold dry interior,
         /// fading out at <see cref="MoistRatio"/>. A Mediterranean zone clearly under the limit takes a dry share too; a steppe with
-        /// mild winters becomes Mediterranean with the dry interior. Oceanic, tropical and hot desert zones are left alone.
+        /// mild winters becomes Mediterranean with the dry interior. Mild coastal steppe close to the dry limit gets
+        /// the same Mediterranean and arid blend as Los Angeles. Oceanic, tropical and hot desert zones are left alone.
         /// </summary>
         public TreeClimate WithRain(IReadOnlyList<double> monthlyTemperatureCelsius, IReadOnlyList<double> monthlyPrecipitationMillimetres, double latitudeDegrees, double longitudeDegrees = double.NaN)
         {
@@ -260,6 +267,10 @@ namespace WorldEngine.Core.Trees
             bool mildWinter = coldest >= MildWinterCelsius;
             string measured = rain.ToString("0", CultureInfo.InvariantCulture) + " mm of rain a year is " + ratio.ToString("0.00", CultureInfo.InvariantCulture) + " times the limit of a dry climate";
             ClimateGroup main = _blend[0].Group;
+            if ((Code == 6 || Code == 7) && mildWinter && ratio >= CoastalSteppeDryMargin && ratio <= MediterraneanDryRatio
+                && NearMediterraneanCoast(latitudeDegrees, longitudeDegrees))
+                return new TreeClimate(Code, Region, Source + "; " + measured + ", so mild coastal steppe near a Mediterranean zone",
+                    latitudeDegrees, longitudeDegrees, ClimateGroup.Arid, MediterraneanAridShare, mildDryCoast: true);
             if (Code == 5 || Code == 7)
             {
                 // A steppe with mild winters is dry Mediterranean country (Madrid, Zaragoza, Santiago de Chile), not the cold interior.
@@ -284,6 +295,32 @@ namespace WorldEngine.Core.Trees
                 return new TreeClimate(Code, Region, Source + "; " + measured + ", so " + (share * 100).ToString("0", CultureInfo.InvariantCulture) + "% " + GroupNames[(int)dry], latitudeDegrees, longitudeDegrees, dry, share);
             }
             return here;
+        }
+
+        // A fifth below the dry limit counts as clearly dry. The radius reaches inland across
+        // coastal Southern California while keeping inland deserts and steppe on their own rules.
+        private const double CoastalSteppeDryMargin = 0.8;
+        private const double CoastalNeighbourhoodKm = 80d;
+
+        private static bool NearMediterraneanCoast(double latitude, double longitude)
+        {
+            if (double.IsNaN(longitude) || Math.Abs(latitude) > 85d) return false;
+            const double step = 0.1; // The resolution of the climate map.
+            const double latitudeKm = 111.2 * step;
+            double longitudeKm = latitudeKm * Math.Cos(latitude * Math.PI / 180d);
+            int rows = (int)(CoastalNeighbourhoodKm / latitudeKm), columns = (int)(CoastalNeighbourhoodKm / longitudeKm);
+            bool coast = false, mediterranean = false;
+            for (int north = -rows; north <= rows; north++)
+                for (int east = -columns; east <= columns; east++)
+                {
+                    double dy = north * latitudeKm, dx = east * longitudeKm;
+                    if (dx * dx + dy * dy > CoastalNeighbourhoodKm * CoastalNeighbourhoodKm) continue;
+                    int code = KoppenGeiger.CodeAt(latitude + north * step, longitude + east * step);
+                    coast |= code == 0;
+                    mediterranean |= code >= 8 && code <= 10;
+                    if (coast && mediterranean) return true;
+                }
+            return false;
         }
 
         /// <summary>A coldest month at least this warm is a mild winter.</summary>

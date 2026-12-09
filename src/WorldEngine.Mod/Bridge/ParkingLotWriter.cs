@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using Colossal.Mathematics;
 using Game.Areas;
 using Game.Common;
@@ -70,16 +71,18 @@ namespace WorldEngine.Mod.Bridge
         }
 
         /// <summary>
-        /// Builds the lot; must run before the game's ModificationSystem in the frame (see <see cref="BeforeModificationRunner"/>).
-        /// Returns what was found and made, for the log and the report.
+        /// Reads the game's prefab sizes on the game thread, then lays out the lot using the road snapshot.
         /// </summary>
-        public string Build(ParkingArea area, List<(Entity Edge, Bezier4x3 Curve, float Width, bool Road)>? allRoads = null)
+        public void Prepare(ParkingArea area, IReadOnlyList<(Entity Edge, Bezier4x3 Curve, float Width, bool Road)> allRoads)
         {
             var text = new System.Text.StringBuilder("Parking lot trial, " + area.SourceId + ": ");
-            _surface = FindPrefab<AreaData>(SurfaceNames, out string surfaceName);
+            _surface = FindPrefab<AreaData>(SurfaceNames, out _);
             _stall = FindPrefab<ObjectData>(new[] { StallName }, out _);
-            if (_surface == Entity.Null) return text.Append("no surface to pave with (none of ").Append(string.Join(", ", SurfaceNames)).Append(')').ToString();
-            if (_stall == Entity.Null) return text.Append("the game has no '").Append(StallName).Append("' marking").ToString();
+            if (_surface == Entity.Null || _stall == Entity.Null)
+            {
+                _buildNote = text.Append(_surface == Entity.Null ? "no pavement prefab is available" : "no parking marking prefab is available").ToString();
+                return;
+            }
 
             // What the game's marking is: its size, whether an attached one is moved onto its road, and the parking lane it carries.
             var spec = new ParkingSpec();
@@ -111,12 +114,19 @@ namespace WorldEngine.Mod.Bridge
             // between mapped aisles (3,500 fewer stalls in Davis) and the roads the game refuses in a city stayed as many.
             _depth = (float)spec.StallDepth; _width = (float)spec.StallWidth;
 
+            // Everything below works on snapshots. Only the tool callback may read or change entities.
+            _layoutTask = Task.Run(() => CalculateLayout(area, allRoads, spec, text));
+        }
+
+        private ParkingLotLayout? CalculateLayout(ParkingArea area,
+            IReadOnlyList<(Entity Edge, Bezier4x3 Curve, float Width, bool Road)> allRoads, ParkingSpec spec, System.Text.StringBuilder text)
+        {
             // The built roads over the lot: the mapped aisles when the Import built them.
             float2 min = new float2((float)area.Layout.Outline.Min(p => p.X), (float)area.Layout.Outline.Min(p => p.Z)) - 20f;
             float2 max = new float2((float)area.Layout.Outline.Max(p => p.X), (float)area.Layout.Outline.Max(p => p.Z)) + 20f;
             Centre = new float3((min.x + max.x) / 2f, 0f, (min.y + max.y) / 2f);
             var roads = new List<(Entity Edge, Bezier4x3 Curve, float Width, bool Road)>();
-            foreach ((Entity Edge, Bezier4x3 Curve, float Width, bool Road) road in allRoads ?? Roads(_manager))
+            foreach ((Entity Edge, Bezier4x3 Curve, float Width, bool Road) road in allRoads)
             {
                 Bezier4x3 c = road.Curve;
                 float2 lo = math.min(math.min(c.a.xz, c.b.xz), math.min(c.c.xz, c.d.xz)), hi = math.max(math.max(c.a.xz, c.b.xz), math.max(c.c.xz, c.d.xz));
@@ -130,20 +140,49 @@ namespace WorldEngine.Mod.Bridge
             }
             // Real lots are tighter than the game's marking: the closed end may reach a little past the mapped outline and into the row behind.
             spec.Overhang = 1d; spec.RowOverlap = 0.6d;
-            if (roads.Any(r => r.Road))
+            if (!roads.Any(r => r.Road))
             {
-                // The aisle is as wide as the roads built along the mapped aisles, so no stall lies on a road.
-                float[] along = area.Layout.Aisles.Where(a => a.Mapped).Select(a =>
-                {
-                    float2 mid = new float2((float)(a.A.X + a.B.X) / 2f, (float)(a.A.Z + a.B.Z) / 2f);
-                    return roads.Where(r => r.Road).OrderBy(r => MathUtils.Distance(r.Curve.xz, mid, out _)).Select(r => MathUtils.Distance(r.Curve.xz, mid, out _) <= 4f ? r.Width : 0f).First();
-                }).Where(w => w > 0f).ToArray();
-                if (along.Length != 0) spec.AisleWidth = Math.Max(spec.AisleWidth, along.Max());
+                _buildNote = text.Append("; no built road runs through the lot").ToString();
+                return null;
             }
+            // The aisle is as wide as the roads built along the mapped aisles, so no stall lies on a road.
+            float[] along = area.Layout.Aisles.Where(a => a.Mapped).Select(a =>
+            {
+                float2 mid = new float2((float)(a.A.X + a.B.X) / 2f, (float)(a.A.Z + a.B.Z) / 2f);
+                return roads.Where(r => r.Road).OrderBy(r => MathUtils.Distance(r.Curve.xz, mid, out _)).Select(r => MathUtils.Distance(r.Curve.xz, mid, out _) <= 4f ? r.Width : 0f).First();
+            }).Where(w => w > 0f).ToArray();
+            if (along.Length != 0) spec.AisleWidth = Math.Max(spec.AisleWidth, along.Max());
             text.Append("; ").Append(roads.Count).Append(" built road pieces over the lot, aisle taken as ").Append(F((float)spec.AisleWidth)).Append(" m wide");
 
             ParkingLotLayout layout = ParkingLots.Layout(area.Layout.Outline, area.MappedAisles, spec);
-            if (layout.Skipped.Length != 0) return text.Append("; with the game's sizes it is not laid out: ").Append(layout.Skipped).ToString();
+            if (layout.Skipped.Length != 0)
+            {
+                _buildNote = text.Append("; with the game's sizes it is not laid out: ").Append(layout.Skipped).ToString();
+                return null;
+            }
+            _reach = (float)(spec.AisleWidth / 2d + spec.StallDepth / 2d) + 1.5f;
+            _roads = roads;
+            _buildNote = text.ToString();
+            return layout;
+        }
+
+        private Task<ParkingLotLayout?>? _layoutTask;
+        private string _buildNote = string.Empty;
+
+        public bool LayoutReady => _layoutTask?.IsCompleted != false;
+        public int StallCount { get; private set; }
+        public int StallsTrimmed { get; private set; }
+
+        /// <summary>Queues the pavement for a prepared lot, before the game's ModificationSystem.</summary>
+        public string Build(ParkingArea area, int stallsAvailable)
+        {
+            ParkingLotLayout? layout;
+            try { layout = _layoutTask?.GetAwaiter().GetResult(); }
+            catch (Exception ex) { return "Parking lot trial, " + area.SourceId + ": the layout failed: " + ex.Message; }
+            finally { _layoutTask = null; }
+            if (layout == null) return _buildNote;
+            StallCount = Math.Min(stallsAvailable, layout.Stalls.Count);
+            StallsTrimmed = layout.Stalls.Count - StallCount;
 
             // The pavement.
             EntityQuery areas = _manager.CreateEntityQuery(ComponentType.ReadOnly<Area>(), ComponentType.ReadOnly<Game.Areas.Surface>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
@@ -157,13 +196,9 @@ namespace WorldEngine.Mod.Bridge
             for (int i = 0; i <= count; i++)
                 nodes.Add(new Game.Areas.Node(new float3((float)ring[i % count].X, 0f, (float)ring[i % count].Z), float.MinValue));
             _definition = definition;
-            text.Append("; pavement '").Append(surfaceName).Append("' with ").Append(count).Append(" corners");
-
             _layout = layout;
-            _reach = (float)(spec.AisleWidth / 2d + spec.StallDepth / 2d) + 1.5f;
-            _roads = roads;
             _corner = new float2((float)ring[0].X, (float)ring[0].Z);
-            return text.ToString();
+            return _buildNote + "; paved with " + count + " corners";
         }
 
         /// <summary>Every built road piece on the map, with its width: read once when many lots are built.</summary>
@@ -208,6 +243,8 @@ namespace WorldEngine.Mod.Bridge
         private float2 _corner;
         private float _reach;
         private Entity _lot, _carrier;
+        private int _nextStall, _ownedAisles;
+        private readonly HashSet<Entity> _aislesWithStalls = new HashSet<Entity>();
 
         /// <summary>
         /// Some frames after <see cref="Build"/>, again before the game's ModificationSystem: the stalls, owned by the lot.
@@ -222,45 +259,23 @@ namespace WorldEngine.Mod.Bridge
         /// the lot's sub-nets.
         /// </para>
         /// </summary>
-        public string PlaceStalls()
+        public bool PlaceStalls(int batchSize, out string note)
         {
             ParkingLotLayout layout = _layout ?? throw new InvalidOperationException("no lot was laid out");
-            if (_definition != Entity.Null && _manager.Exists(_definition)) _manager.DestroyEntity(_definition);
-            _definition = Entity.Null;
-
-            // The pavement the game made of the definition.
-            _lot = Entity.Null;
-            EntityQuery areas = _manager.CreateEntityQuery(ComponentType.ReadOnly<Area>(), ComponentType.ReadOnly<Game.Areas.Surface>(), ComponentType.ReadOnly<Game.Areas.Node>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
-            try
+            note = string.Empty;
+            if (_lot == Entity.Null && !FindPavement())
             {
-                using (NativeArray<Entity> all = areas.ToEntityArray(Allocator.Temp))
-                    foreach (Entity area in all)
-                    {
-                        if (_manager.GetComponentData<PrefabRef>(area).m_Prefab != _surface) continue;
-                        DynamicBuffer<Game.Areas.Node> nodes = _manager.GetBuffer<Game.Areas.Node>(area, true);
-                        for (int i = 0; i < nodes.Length; i++)
-                            if (math.distance(nodes[i].m_Position.xz, _corner) < 0.05f) { _lot = area; break; }
-                        if (_lot != Entity.Null) break;
-                    }
+                note = "Parking lot trial: the game made no pavement of the outline, so no stalls were placed";
+                return true;
             }
-            finally { areas.Dispose(); }
-            if (_lot == Entity.Null) return "Parking lot trial: the game made no pavement of the outline, so no stalls were placed";
-
-            if (!_manager.HasBuffer<Game.Net.SubNet>(_lot)) _manager.AddBuffer<Game.Net.SubNet>(_lot);
-            if (!_manager.HasBuffer<Game.Objects.SubObject>(_lot)) _manager.AddBuffer<Game.Objects.SubObject>(_lot);
-            _carrier = _manager.CreateEntity(ComponentType.ReadWrite<PrefabRef>(), ComponentType.ReadWrite<Game.Objects.SubObject>(), ComponentType.ReadWrite<Game.Net.SubNet>(), ComponentType.ReadWrite<Owner>());
-            _manager.SetComponentData(_carrier, new PrefabRef { m_Prefab = _surface });
-            _manager.SetComponentData(_carrier, new Owner(_lot));
 
             TerrainHeightData heights = _world.GetOrCreateSystemManaged<TerrainSystem>().GetHeightData(true);
             EntityArchetype archetype = _manager.GetComponentData<ObjectData>(_stall).m_Archetype;
-            bool ownLanes;
-            using (NativeArray<ComponentType> types = archetype.GetComponentTypes())
-                ownLanes = types.Any(t => t.TypeIndex == TypeManager.GetTypeIndex<Game.Net.SubLane>());
             var aisles = new HashSet<Entity>();
-            _stalls.Clear();
-            foreach (ParkingStall stall in layout.Stalls)
+            int end = Math.Min(StallCount, _nextStall + batchSize);
+            for (; _nextStall < end; _nextStall++)
             {
+                ParkingStall stall = layout.Stalls[_nextStall];
                 float x = (float)stall.Centre.X, z = (float)stall.Centre.Z;
                 var position = new float3(x, TerrainUtils.SampleHeight(ref heights, new float3(x, 0f, z)), z);
                 // A stall that another road, a path or a track runs through is left off.
@@ -297,18 +312,49 @@ namespace WorldEngine.Mod.Bridge
                 _stalls.Add((entity, position, beside != Entity.Null, beside));
             }
 
-            // The aisles: the built roads beside the stalls become the lot's own.
-            int owned = 0;
+            // Link the aisle roads before the game processes the stalls created in this frame.
             foreach (Entity edge in aisles)
             {
-                if (!_manager.Exists(edge) || _manager.HasComponent<Owner>(edge)) continue;
+                if (!_aislesWithStalls.Add(edge) || !_manager.Exists(edge) || _manager.HasComponent<Owner>(edge)) continue;
                 _manager.AddComponentData(edge, new Owner(_lot));
                 _manager.GetBuffer<Game.Net.SubNet>(_lot).Add(new Game.Net.SubNet(edge));
-                owned++;
+                _ownedAisles++;
             }
-            return "Parking lot trial, stalls: " + Crossed + " left off because a road, path or track runs through them; " + _stalls.Count + " markings placed, owned by the lot through a carrier; the marking "
-                + (ownLanes ? "carries its own lane buffer" : "has NO lane buffer of its own") + "; " + _stalls.Count(s => s.Attached) + " have a built road beside them; "
-                + owned + " of " + aisles.Count + " road pieces beside stalls made the lot's own";
+            if (_nextStall < StallCount) return false;
+            note = "Parking lot trial, stalls: " + Crossed + " left off because a road, path or track runs through them; "
+                + _stalls.Count + " markings placed, " + _stalls.Count(s => s.Attached) + " with a built road beside them; "
+                + _ownedAisles + " of " + _aislesWithStalls.Count + " road pieces beside stalls made the lot's own";
+            return true;
+        }
+
+        private bool FindPavement()
+        {
+            if (_definition != Entity.Null && _manager.Exists(_definition)) _manager.DestroyEntity(_definition);
+            _definition = Entity.Null;
+            EntityQuery areas = _manager.CreateEntityQuery(ComponentType.ReadOnly<Area>(), ComponentType.ReadOnly<Game.Areas.Surface>(),
+                ComponentType.ReadOnly<Game.Areas.Node>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+            try
+            {
+                using (NativeArray<Entity> all = areas.ToEntityArray(Allocator.Temp))
+                    foreach (Entity area in all)
+                    {
+                        if (_manager.GetComponentData<PrefabRef>(area).m_Prefab != _surface) continue;
+                        DynamicBuffer<Game.Areas.Node> nodes = _manager.GetBuffer<Game.Areas.Node>(area, true);
+                        for (int i = 0; i < nodes.Length; i++)
+                            if (math.distance(nodes[i].m_Position.xz, _corner) < 0.05f) { _lot = area; break; }
+                        if (_lot != Entity.Null) break;
+                    }
+            }
+            finally { areas.Dispose(); }
+            if (_lot == Entity.Null) return false;
+
+            if (!_manager.HasBuffer<Game.Net.SubNet>(_lot)) _manager.AddBuffer<Game.Net.SubNet>(_lot);
+            if (!_manager.HasBuffer<Game.Objects.SubObject>(_lot)) _manager.AddBuffer<Game.Objects.SubObject>(_lot);
+            _carrier = _manager.CreateEntity(ComponentType.ReadWrite<PrefabRef>(), ComponentType.ReadWrite<Game.Objects.SubObject>(),
+                ComponentType.ReadWrite<Game.Net.SubNet>(), ComponentType.ReadWrite<Owner>());
+            _manager.SetComponentData(_carrier, new PrefabRef { m_Prefab = _surface });
+            _manager.SetComponentData(_carrier, new Owner(_lot));
+            return true;
         }
 
         private Entity _definition;

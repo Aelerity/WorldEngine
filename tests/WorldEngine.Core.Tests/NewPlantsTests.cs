@@ -135,6 +135,14 @@ namespace WorldEngine.Core.Tests
                 TreeClimate cairo = TreeClimate.For(4, TreeRegion.Other).WithRain(Curve(12, 30), Even(5), 30.04, 31.24);
                 TreeClimate sydney = TreeClimate.For(14, TreeRegion.Other).WithRain(Curve(14, 24), Even(74), -33.87, 151.21);
                 TreeClimate phoenix = TreeClimate.For(4, TreeRegion.NorthAmerica).WithRain(Curve(11, 34), Even(21), 33.45, -112.07);
+                TreeClimate irvine = TreeClimate.For(6, TreeRegion.NorthAmerica).WithRain(Curve(14, 21), WinterRain(341), 33.685697, -117.825981);
+                TreeClimate clearlyDry = TreeClimate.For(6, TreeRegion.NorthAmerica).WithRain(Curve(14, 21), WinterRain(230), 33.685697, -117.825981);
+                TreeClimate inland = TreeClimate.For(6, TreeRegion.NorthAmerica).WithRain(Curve(14, 21), WinterRain(341), 33.45, -112.07);
+                Check(irvine.MildDryCoast && irvine.Code == 6 && irvine.TreeCoverKeep == losAngeles.TreeCoverKeep
+                    && Ground.TerrainSets.For(irvine, 33.685697, -117.825981, 50, 200) == Ground.TerrainSet.Temperate,
+                    "Irvine uses the Los Angeles blend and ground set while retaining its mapped climate code"); checks++;
+                Check(!clearlyDry.MildDryCoast && !inland.MildDryCoast && Ground.TerrainSets.For(phoenix) == Ground.TerrainSet.Arid,
+                    "clearly dry places and inland steppe do not take the mild dry coast's look"); checks++;
                 Check(madrid.Group == ClimateGroup.Mediterranean && madrid.TreeCoverKeep < 1 && madrid.Weight(Of(TreeGenus.Pine)) > madrid.Weight(Of(TreeGenus.Oak)), "Madrid is Mediterranean with the dry interior: " + madrid.Describe()); checks++;
                 Check(losAngeles.Group == ClimateGroup.Mediterranean && losAngeles.TreeCoverKeep < 0.8 && ankara.Group == ClimateGroup.Mediterranean && ankara.TreeCoverKeep < 0.9 && ankara.TreeCoverKeep > losAngeles.TreeCoverKeep,
                     "Los Angeles and Ankara take a dry share: " + losAngeles.Describe() + " / " + ankara.Describe()); checks++;
@@ -146,6 +154,19 @@ namespace WorldEngine.Core.Tests
                     Check(sydney.Weight(eucalyptus) > 3 * sydney.Weight(Of(TreeGenus.Oak)) && cairo.Weight(eucalyptus) < 2, "eucalyptus leads Sydney"); checks++;
                 }
                 else throw new Exception("FAIL  the test names for cactus and eucalyptus are not read as those families: " + cactus.Genus + ", " + eucalyptus.Genus);
+                // Give town and wild spots the same coordinates, seeds and species. Only the town should get the accent palette.
+                var testBushes = new[] { Species("BarrelCactus01", 1), Species("AgaveBush01", 1), Species("GreenBushWild01", 1) };
+                int PickAccents(TreeOrigin origin)
+                {
+                    int[] spots = Enumerable.Range(0, 400).ToArray();
+                    var trees = new TreesPlan(spots.Select(i => (float)(i * 17)).ToArray(), spots.Select(i => (float)(i * 13)).ToArray(),
+                        spots.Select(i => (uint)i).ToArray(), Enumerable.Repeat(origin, spots.Length).ToArray(), false)
+                        .WithClasses(Enumerable.Repeat(TreeClass.Bush, spots.Length).ToArray(), 17, phoenix);
+                    return spots.Count(i => trees.Species(i, testBushes) < 2);
+                }
+                int townAccents = PickAccents(TreeOrigin.Town), wildAccents = PickAccents(TreeOrigin.TreeCover);
+                Check(townAccents < 140 && wildAccents > 200,
+                    "cactus and agave are accents in town and remain common in wild desert: " + townAccents + " / " + wildAccents); checks++;
                 Check(TreeClimate.For(7, TreeRegion.NorthAmerica).Group == ClimateGroup.ColdSteppe && TreeClimate.For(4, TreeRegion.NorthAmerica).Group == ClimateGroup.Arid, "cold steppe (BSk) is the cold dry interior, hot desert stays arid"); checks++;
             }
             Console.WriteLine("New plants tests: PASS (" + checks + " checks)");

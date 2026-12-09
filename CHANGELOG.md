@@ -1,5 +1,11 @@
 # Change log
 
+## 0.9.0-beta.6
+
+- The parking trial builds lots a little at a time so large imports stay responsive. It starts with the largest lots and lists anything left out.
+- Fences and hedges download more reliably. If part of the map is unavailable, the import keeps what it can download.
+- Mild dry places such as coastal Southern California get greener ground and a more varied mix of trees. Cactus and agave are accents in town.
+
 ## 0.9.0-beta.5
 
 ### New looks

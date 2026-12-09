@@ -69,11 +69,11 @@ Source code: https://github.com/Aelerity/WorldEngine</LongDescription>
   <Screenshot Value='' />
   <Tag Value='' />
   <ForumLink Value='' />
-  <ModVersion Value='0.9.0-beta.5' />
+  <ModVersion Value='0.9.0-beta.6' />
   <GameVersion Value='1.7.*' />
   <Dependency Id='' />
   <RequiredDLC Value='' />
-  <ChangeLog Value='### New looks&#10;&#10;- Mapped rock, scree and tidal-flat ground paint, fences and hedges, and the real sea floor are on by default. Each can be switched off.&#10;- Mapped trees grow at their OpenStreetMap locations. Gardens and mangroves get trees, and dry climates get vegetation better suited to the region.&#10;&#10;### Terrain&#10;&#10;- National lidar terrain is now the default where available in Japan and the Netherlands. Dutch building and water gaps are filled from the surrounding ground, with a blend into fallback terrain at the coverage edge.&#10;- Light smoothing keeps more low embankments and gentle rises. Where USGS elevation has no coverage, the Import falls back to Copernicus.&#10;&#10;### Roads and parking&#10;&#10;- Try **Parking lots (trial)** under **Advanced → Roads**. It builds usable parking spaces on mapped surface lots and adds aisles where needed. Rows are straighter and line up across neighbouring aisles.&#10;- Streets can match unequal lane counts in each direction. Where lane counts are missing, short links can take them from the connected street.&#10;- The legacy highway junction merge now respects the 20 m move limit. One Honolulu H201 fallback merge retains a documented 10.8 m sideways move.&#10;&#10;### Removed&#10;&#10;- The canopy tree preview and Decorative buildings were dropped.&#10;- The Transit stops Layer is held back until it works reliably. Rail and tram tracks are still available.&#10;&#10;### Fixes&#10;&#10;- Short street links and coastal bridge approaches are more likely to stay connected. Paired through roads at Honolulu&apos;s Ward junctions keep their separate approaches.&#10;- The road re-check ignores obstructions that only block the editor and reports what a refused road would hit.' />
+  <ChangeLog Value='- The parking trial builds lots a little at a time so large imports stay responsive. It starts with the largest lots and lists anything left out.&#10;- Fences and hedges download more reliably. If part of the map is unavailable, the import keeps what it can download.&#10;- Mild dry places such as coastal Southern California get greener ground and a more varied mix of trees. Cactus and agave are accents in town.' />
   <ExternalLink Type='github' Url='https://github.com/Aelerity/WorldEngine' />
   <AccessLevel Value='Public' />
 </Publish>

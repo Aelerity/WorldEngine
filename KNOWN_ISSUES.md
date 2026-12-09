@@ -1,6 +1,6 @@
 # Known issues
 
-These are the limits of World Engine 0.9.0-beta.5 that you will meet. The
+These are the limits of World Engine 0.9.0-beta.6 that you will meet. The
 numbers come from measured runs on the places named; other places will differ,
 and none of them is a promise.
 
@@ -36,7 +36,7 @@ come out rough. On Chongqing about 13 percent of the roads were rough.
 In very dense places such as Chongqing, one end of a raised road can still
 move a long way onto a merged deck.
 
-One H201 freeway merge in Honolulu can move a road end 10.8 m sideways.
+One freeway merge in Honolulu can move a road end 10.8 m sideways.
 The Import report names this exception when it occurs.
 
 ## Tunnels are partial
@@ -60,6 +60,12 @@ colour of the real rock.
 Generating a large city takes 10 to 35 minutes, depending on the place, the
 Road Detail and your computer. The panel shows an estimate before you start and
 the time left while it works.
+
+## Parking lots are still a trial
+
+The trial starts with the largest mapped lots. It builds up to 100 lots and
+12,000 spaces, with up to 1,500 spaces per lot. The Import report counts the
+lots left out and explains why.
 
 ## Other limits
 

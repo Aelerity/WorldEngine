@@ -169,15 +169,15 @@ namespace WorldEngine.Core.Tests
         }
 
         /// <summary>
-        /// Ticket #95: the beta reads 0.9.0-beta.5 in the panel (the Mod passes its informational
+        /// Ticket #95: the beta reads 0.9.0-beta.6 in the panel (the Mod passes its informational
         /// version, with the commit after "+") and in what the mod tells the services it downloads
         /// from; the short credits line names every source of the full credits.
         /// </summary>
         private static void TheBetaVersion()
         {
-            Check(View(new PanelInput { ModVersion = "0.9.0-beta.5+1a2b3c4d" }).VersionLine == "Version 0.9.0-beta.5+1a2b3c4d", "version: the panel shows the beta version");
-            Check(ClientIdentity.Version == "0.9.0-beta.5", "version: the version Core sends: " + ClientIdentity.Version);
-            Check(ClientIdentity.UserAgent == "WorldEngine-CS2-mod/0.9.0-beta.5 (Cities: Skylines II map importer)", "version: the User-Agent: " + ClientIdentity.UserAgent);
+            Check(View(new PanelInput { ModVersion = "0.9.0-beta.6+1a2b3c4d" }).VersionLine == "Version 0.9.0-beta.6+1a2b3c4d", "version: the panel shows the beta version");
+            Check(ClientIdentity.Version == "0.9.0-beta.6", "version: the version Core sends: " + ClientIdentity.Version);
+            Check(ClientIdentity.UserAgent == "WorldEngine-CS2-mod/0.9.0-beta.6 (Cities: Skylines II map importer)", "version: the User-Agent: " + ClientIdentity.UserAgent);
             string line = View(new PanelInput()).Texts["showCredits"];
             Check(new[] { "OpenStreetMap", "OpenFreeMap", "ESA WorldCover", "USGS", "Copernicus", "NASA POWER", "Beck et al." }.All(line.Contains),
                 "version: the short credits line names every source: " + line);
@@ -271,6 +271,13 @@ namespace WorldEngine.Core.Tests
             Check(View(new PanelInput { ParkingLots = true }).ParkingLots.Checked && !busy.ParkingLots.Enabled && json.Contains("\"parkingLots\":{\"id\":\"parkingLots\""),
                 "parking lots: shows its setting, disabled while generating, in the JSON");
             Check(!new PanelSettings().ParkingLots && PanelSettings.Parse(new PanelSettings { ParkingLots = true }.ToText()).ParkingLots, "parking lots: saved and read back");
+            var parking = View(new PanelInput { Busy = true, Layers = new[] { Layer.Roads }, ParkingLots = true,
+                Step = ImportStep.Parking, Progress = PanelTexts.ParkingProgress(120, 2400) });
+            Check(parking.StepLine.Contains("Building parking lots") && parking.Progress == "Building parking lots: 120 of 2,400",
+                "parking lots: shows the count with diagnostic tables off and the Climate Layer off");
+            Check(ImportSteps.For(new[] { Layer.Roads }, false, parkingLots: true).SequenceEqual(new[] { ImportStep.Planning, ImportStep.Roads, ImportStep.Parking })
+                && !ImportSteps.For(new[] { Layer.Climate }, false, parkingLots: true).Contains(ImportStep.Parking),
+                "parking lots: its own step when Roads and the trial are selected");
         }
 
         /// <summary>Ticket #84: every option, simple and Advanced, has a tooltip of one or two sentences.</summary>

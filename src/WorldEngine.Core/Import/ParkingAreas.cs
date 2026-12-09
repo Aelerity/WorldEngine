@@ -62,7 +62,33 @@ namespace WorldEngine.Core.Import
             Areas = areas; NotSurface = notSurface; NotClosed = open;
         }
 
+        public const int TrialLotLimit = 100;
+        public const int TrialStallLimit = 12_000;
+        public const int TrialStallsPerLotLimit = 1_500;
+
         public IReadOnlyList<ParkingArea> Areas { get; }
+        public IReadOnlyList<ParkingArea> TrialLots { get; private set; } = Array.Empty<ParkingArea>();
+        public int OutsideTrialLimit { get; private set; }
+        public int LayoutSkipped { get; private set; }
+
+        // Use the same selection for the new aisle roads and the lots those roads serve.
+        internal ParkingAreas LimitTrial()
+        {
+            ParkingArea[] laid = Areas.Where(area => area.Layout.Skipped.Length == 0)
+                .OrderByDescending(area => area.Layout.Stalls.Count).ThenBy(area => area.WayId).ToArray();
+            var selected = new List<ParkingArea>();
+            int stalls = 0;
+            foreach (ParkingArea area in laid)
+            {
+                if (selected.Count >= TrialLotLimit || stalls >= TrialStallLimit) break;
+                selected.Add(area);
+                stalls += Math.Min(area.Layout.Stalls.Count, TrialStallsPerLotLimit);
+            }
+            TrialLots = selected;
+            OutsideTrialLimit = laid.Length - selected.Count;
+            LayoutSkipped = Areas.Count - laid.Length;
+            return new ParkingAreas(selected, 0, 0);
+        }
         /// <summary>Parking mapped as a building, multi-storey, underground or on a roof.</summary>
         public int NotSurface { get; }
         /// <summary>Ways tagged as parking whose outline does not close.</summary>

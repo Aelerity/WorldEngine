@@ -266,6 +266,9 @@ player's computer, and credited in the panel's data credits
   (overpass-api.de first); `src/WorldEngine.Core/Search/PlaceSearch.cs`
   (place search, Nominatim, https://nominatim.openstreetmap.org/, at most one
   request per second, with an identifying User-Agent).
+- Fence and hedge tiles in the contiguous United States can also use
+  [Overpass at dresel.systems](https://ovp.dresel.systems/) as a backup.
+  It serves OpenStreetMap data from [Geofabrik's North America extract](https://download.geofabrik.de/north-america.html).
 - Licence: Open Data Commons Open Database License (ODbL) 1.0,
   https://opendatacommons.org/licenses/odbl/1-0/; credited as
   "© OpenStreetMap contributors".

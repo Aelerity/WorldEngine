@@ -92,6 +92,7 @@ namespace WorldEngine.Core.Import
             // position, so marginal satellite tree cover does not become forest. A dropped spot in a
             // park or orchard (watered, planted) still gets that park's or orchard's tree.
             double coverKeep = zone.TreeCoverKeep;
+            TreeOrigin townOrigin = zone.HasAridBlend ? TreeOrigin.Town : TreeOrigin.TreeCover;
             int dryThinned = 0;
             int townTrees = 0, mangroveTrees = 0;
             Func<double, double, TreeOrigin?> ground = (x, z) =>
@@ -111,10 +112,10 @@ namespace WorldEngine.Core.Import
                         if (planted != null) return planted;
                         double townUnit = SpotUnit(x + 13.7d, z - 7.1d);
                         if (townUnit >= TownTreeShare) return null;
-                        // A dry climate thins the town's trees by the same share as the tree cover, and counts them with it.
+                        // A dry climate thins the town's trees by the same share as the tree cover.
                         if (townUnit >= TownTreeShare * coverKeep) { Interlocked.Increment(ref dryThinned); return null; }
                         Interlocked.Increment(ref townTrees);
-                        return TreeOrigin.TreeCover;
+                        return townOrigin;
                     }
                     if (land == WorldCover.TreeCover)
                     {
@@ -128,7 +129,7 @@ namespace WorldEngine.Core.Import
             };
             TreeDensity density = request.TreeDensity;
             int cap = TreeScatter.Cap(density);
-            bool warm = Math.Abs(context.CenterWgs84.LatitudeDegrees) <= TreesPlan.WarmLatitudeDegrees;
+            bool warm = zone.MildDryCoast || Math.Abs(context.CenterWgs84.LatitudeDegrees) <= TreesPlan.WarmLatitudeDegrees;
             double mapWidth = context.GeometryProfile.Cs2WidthMeters;
             IReadOnlyList<KeepClear> mappedKeepClear = buildings == null ? keepClear
                 : keepClear.Append(new KeepClear("buildings", buildings.BlocksMappedTree)).ToArray();
@@ -174,11 +175,12 @@ namespace WorldEngine.Core.Import
             }
             if (trees.Count > 0) notes.Add("Species mix: " + MixText(trees, request.TreeSpecies ?? TreeSpeciesInfo.BaseGame, zone, token));
             if (dryThinned > 0)
-                report.Add(new ReportEntry(Outcome.Skipped, "Tree-cover spots in a dry climate", "the climate is arid (Köppen " + KoppenGeiger.Symbol(zone.Code)
+                report.Add(new ReportEntry(Outcome.Skipped, "Tree-cover spots in a dry climate", "the climate is dry (Köppen " + KoppenGeiger.Symbol(zone.Code)
                     + "), where satellite tree cover is mostly sparse, so only " + (coverKeep * 100).ToString("0", CultureInfo.InvariantCulture)
                     + "% of the tree-cover spots get a tree", dryThinned));
             Dictionary<TreeOrigin, int> counts = trees.CountByOrigin();
             Add(report, counts, TreeOrigin.TreeCover, "Trees in tree cover", "ESA WorldCover tree cover");
+            Add(report, counts, TreeOrigin.Town, "Trees in built-up land", "garden and street trees scattered over ESA WorldCover built-up land");
             Add(report, counts, TreeOrigin.Park, "Trees in parks", "scattered over " + Count(greenery?.Parks ?? 0) + " OpenStreetMap park(s)");
             Add(report, counts, TreeOrigin.Orchard, "Trees in orchards", "planted in " + Count(greenery?.Orchards ?? 0) + " OpenStreetMap orchard(s)");
             for (int k = 0; k < scatterKeepClear.Count; k++)

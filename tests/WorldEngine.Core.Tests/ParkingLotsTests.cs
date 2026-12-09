@@ -84,6 +84,18 @@ namespace WorldEngine.Core.Tests
             Check(areas.Areas[0].Layout.Aisles.Count == 1 && areas.Areas[0].Layout.Aisles[0].Mapped && areas.Areas[0].Layout.Stalls.Count > 20, "the lot is laid out on its mapped aisle");
             Check(areas.ReportLine().Contains("1 mapped surface lots") && areas.ReportLine().Contains("1 parking buildings"), "the report line counts them: " + areas.ReportLine());
 
+            var crowded = new ParkingAreas.RawParking();
+            for (int id = 1; id <= ParkingAreas.TrialLotLimit + 1; id++)
+                crowded.Lots[id] = rectangle;
+            long largest = ParkingAreas.TrialLotLimit + 2;
+            crowded.Lots[largest] = rectangle.Select(p => P(2 * p.X, 2 * p.Z)).ToArray();
+            ParkingAreas largeTrial = ParkingAreas.Build(crowded, System.Threading.CancellationToken.None);
+            ParkingAreas limitedTrial = largeTrial.LimitTrial();
+            Check(limitedTrial.Areas.Count == ParkingAreas.TrialLotLimit && largeTrial.OutsideTrialLimit == 2,
+                "the parking trial reports the lots beyond its cap");
+            Check(limitedTrial.Areas[0].WayId == largest && limitedTrial.Areas[1].WayId == 1,
+                "the largest lot gets priority, with a stable order for equal sizes");
+
             // Aisle roads for lots the roads leave without one. A street runs 20 m south of a lot with no mapped aisle;
             // a second such lot lies a kilometre from any street; a third has a mapped aisle the roads did not build.
             var catalogue = new WorldEngine.Core.Roads.RoadCatalogue("test", new[]

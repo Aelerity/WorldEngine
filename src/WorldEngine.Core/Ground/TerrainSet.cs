@@ -76,6 +76,7 @@ namespace WorldEngine.Core.Ground
         public static TerrainSet For(TreeClimate zone, double latitudeDegrees, double longitudeDegrees, double medianHeightMetres, double reliefMetres)
         {
             if (zone == null) throw new ArgumentNullException(nameof(zone));
+            if (zone.MildDryCoast) return TerrainSet.Temperate;
             if (zone.Group == ClimateGroup.Mediterranean && AroundTheMediterranean(latitudeDegrees, longitudeDegrees)) return TerrainSet.Mediterranean;
             return For(zone, medianHeightMetres, reliefMetres);
         }

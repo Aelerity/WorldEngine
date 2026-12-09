@@ -60,8 +60,24 @@ namespace WorldEngine.Core.Tests
             Check(report.Built == 1 && report.Skipped == 4 && report.Entries.Any(e => e.Feature.Contains("103") && e.Reason.Contains("confirmed")),
                 "readback only counts a fence whose geometry and prefab the game actually created");
             Check(report.Entries.Count(e => e.Reason.Contains("built-up")) == 2, "readback preserves original skip reasons");
-            Console.WriteLine("Fences tests: PASS (10 checks)");
-            return 10;
+            var tiledRequest = new ImportRequest(0, 0, new[] { Layer.Fences }, 14336)
+            {
+                FencePrefab = request.FencePrefab, HedgePrefab = request.HedgePrefab
+            };
+            source = new FenceSource { FailedTile = 2 };
+            result = await ImportPlanner.PlanAsync(tiledRequest, source, null, CancellationToken.None);
+            report = result.Report.Layers.Single();
+            Check(source.Fetches == 4 && report.Built == 2 && report.Skipped == 3, "a missing tile leaves complete features from the other tiles, once per OSM ID");
+            Check(report.Notes.Any(n => n.Contains("(south, west, north, east)") && n.Contains("503")), "tile bounds and technical cause are retained in the report");
+            string problem = PanelTexts.ProblemLine(ImportSteps.NotPlanned(tiledRequest.Layers, result.Plan, result.Report).Single());
+            Check(problem.StartsWith("Fences and hedges were skipped in part of the map:") && !problem.Contains("503"), "panel gives a short notice when fence coverage is partial");
+
+            source = new FenceSource { FailedTile = 1 };
+            result = await ImportPlanner.PlanAsync(request, source, null, CancellationToken.None);
+            Check(result.Plan.Fences == null && ImportSteps.NotPlanned(request.Layers, result.Plan, result.Report).Count == 1,
+                "an entirely unavailable fence download is still shown as a problem");
+            Console.WriteLine("Fences tests: PASS (14 checks)");
+            return 14;
         }
 
         private static void Check(bool condition, string message)
@@ -72,11 +88,15 @@ namespace WorldEngine.Core.Tests
         private sealed class FenceSource : ISourceData
         {
             public int Fetches { get; private set; }
+            public int FailedTile { get; set; }
 
             public Task<SourceResponse> FetchAsync(DownloadRequestSpec request, CancellationToken token)
             {
                 Check(request.Identity.Provider.DatasetId.Value == "osm-fences-and-blocks", "the Layer uses the fence and block source");
+                Check(request.Servers.Count == 4 && request.Budget?.FirstBackoff != null, "tile downloads retry across the Overpass mirrors");
                 Fetches++;
+                if (Fetches == FailedTile)
+                    return Task.FromResult(SourceResponse.Failed(System.Net.HttpStatusCode.ServiceUnavailable, "overpass-api.de HTTP 503"));
                 return Task.FromResult(SourceResponse.Content(() => new MemoryStream(Encoding.UTF8.GetBytes(Xml))));
             }
         }

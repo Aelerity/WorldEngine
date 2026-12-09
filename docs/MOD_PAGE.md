@@ -1,6 +1,6 @@
 # Paradox Mods page text
 
-The text for the mod's page on Paradox Mods, version 0.9.0-beta.5. The short
+The text for the mod's page on Paradox Mods, version 0.9.0-beta.6. The short
 description is also `ShortDescription` in
 `src/WorldEngine.Mod/Properties/PublishConfiguration.xml`; its
 `LongDescription` holds the longer description with the known limits and how
@@ -30,7 +30,9 @@ What it generates:
 - The place's climate and natural resources.
 
 Try **Parking lots (trial)** under **Advanced → Roads** to add parking spaces
-and drive aisles to mapped surface lots.
+and drive aisles to mapped surface lots. On large maps it starts with the
+largest lots it can connect to roads. The Import report lists how many were
+left out.
 
 Buildings, zoning and stations are outside this beta's scope. The Transit stops
 Layer is held back until it works reliably.

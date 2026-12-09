@@ -1,137 +1,213 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using Colossal.Mathematics;
+using Unity.Entities;
 using WorldEngine.Core.Import;
+using WorldEngine.Core.Panel;
 using WorldEngine.Mod.Bridge;
 
 namespace WorldEngine.Mod.Import
 {
-    /// <summary>
-    /// The parking lot trial: once everything else is on the map, mapped lots are built by
-    /// <see cref="ParkingLotWriter"/>, read back some frames later, and the camera is pointed at one.
-    /// experiments.txt "parking=build" builds one lot and reports it in full; "parking=all" builds every
-    /// lot that is laid out on a mapped aisle and reports the totals. What was made and what the game
-    /// did with it go to the log and the report.
-    /// </summary>
     public sealed partial class ImportSystem
     {
-        /// <summary>Frames the game gets to make the stalls' lanes before the read-back.</summary>
-        private const int ParkingSettleFrames = 120;
-
-        /// <summary>The same when every lot is built.</summary>
-        private const int ParkingSettleFramesAll = 400;
-
-        /// <summary>Frames between the pavement's definition and the stalls.</summary>
         private const int ParkingAreaFrames = 10;
+        private const int ParkingSettleFrames = 120;
+        private const int ParkingSettleFramesAll = 400;
+        private const int ParkingStallsPerFrame = 32;
 
-        private List<(ParkingArea Area, ParkingLotWriter Writer)>? _parkingLots;
-        private readonly List<string> _parkingNotes = new List<string>();
-        private string _parkingLeftOut = string.Empty;
-        private bool _parkingAll;
-        private int _parkingFrames;
+        private enum ParkingPhase { Pave, Mark, Check }
 
-        /// <summary>True once the trial is over (or was never asked for).</summary>
-        private bool ParkingTrial()
+        private sealed class ParkingRun
         {
-            ParkingAreas? areas = ParkingAreas.Latest;
-            if ((!ParkingAreas.BuildOne && !ParkingAreas.BuildAll) || areas == null) return true;
+            public ParkingRun(ParkingAreas areas, IReadOnlyList<ParkingArea> chosen, World world, bool all)
+            {
+                Areas = areas;
+                All = all;
+                Lots = chosen.Select(area => (area, new ParkingLotWriter(world))).ToArray();
+            }
+
+            public readonly ParkingAreas Areas;
+            public readonly bool All;
+            public readonly (ParkingArea Area, ParkingLotWriter Writer)[] Lots;
+            public readonly Stopwatch Clock = Stopwatch.StartNew();
+            public IReadOnlyList<(Entity Edge, Bezier4x3 Curve, float Width, bool Road)>? Roads;
+            public ParkingPhase Phase;
+            public int Index, Settle, UnpavedByLimit, StallsLeft = ParkingAreas.TrialStallLimit;
+            public bool Prepared;
+            public long LastFrame = Stopwatch.GetTimestamp();
+            public double LongestFrame;
+        }
+
+        private ParkingRun? _parkingRun;
+        private bool _parkingFinished;
+
+        private bool ParkingRequested => _request?.Includes(Layer.Roads) == true && (ParkingAreas.BuildOne || ParkingAreas.BuildAll);
+
+        /// <summary>Paving, stall placement and readback run on separate frames, after the Layers.</summary>
+        private bool StepParking()
+        {
+            if (_parkingFinished || !ParkingRequested) return true;
+            ShowStep(ImportStep.Parking);
             try
             {
-                if (_parkingFrames == 0)
-                {
-                    _parkingAll = ParkingAreas.BuildAll;
-                    ParkingArea? first = ParkingLotWriter.Choose(areas);
-                    if (first == null) return ParkingOver("Parking lot trial: no lot was laid out, nothing to build");
-                    if (_runner.Busy) return false;
-                    _runner.ThrowIfFailed();
-                    var chosen = new List<ParkingArea> { first };
-                    if (_parkingAll)
-                    {
-                        // A stall only works beside a built road, so only lots with a mapped aisle are built; the rest are counted.
-                        ParkingArea[] laid = areas.Areas.Where(a => a.Layout.Skipped.Length == 0).ToArray();
-                        chosen.AddRange(laid.Where(a => a != first && a.Layout.Aisles.Any(x => x.Mapped)));
-                        _parkingLeftOut = laid.Count(a => a != first && !a.Layout.Aisles.Any(x => x.Mapped)) + " laid-out lots without a mapped aisle left out, "
-                            + (areas.Areas.Count - laid.Length) + " lots not laid out";
-                    }
-                    var lots = _parkingLots = chosen.Select(a => (a, new ParkingLotWriter(World))).ToList();
-                    _parkingNotes.Clear();
-                    _runner.Queue(() =>
-                    {
-                        var roads = ParkingLotWriter.Roads(World.EntityManager);
-                        foreach ((ParkingArea Area, ParkingLotWriter Writer) lot in lots) _parkingNotes.Add(lot.Writer.Build(lot.Area, roads));
-                    });
-                    _parkingFrames = 1;
-                    return false;
-                }
                 if (_runner.Busy) return false;
                 _runner.ThrowIfFailed();
-                List<(ParkingArea Area, ParkingLotWriter Writer)> built = _parkingLots!;
-                if (++_parkingFrames == ParkingAreaFrames)
+                if (_parkingRun == null) return BeginParking();
+
+                ParkingRun run = _parkingRun;
+                long frame = Stopwatch.GetTimestamp();
+                run.LongestFrame = Math.Max(run.LongestFrame, (frame - run.LastFrame) * 1000d / Stopwatch.Frequency);
+                run.LastFrame = frame;
+                int total = run.Lots.Length - run.UnpavedByLimit;
+                int marked = run.Phase == ParkingPhase.Pave ? 0 : run.Phase == ParkingPhase.Mark ? run.Index : total;
+                ShowProgress(PanelTexts.ParkingProgress(marked, total));
+                ShowStepShare(((int)run.Phase + (total == 0 ? 1d : (double)run.Index / total)) / 3d);
+                if (run.Settle > 0)
                 {
-                    // The game has made the pavements by now; the stalls need them as their owners.
-                    if (!_parkingAll) Note(_parkingNotes[0]);
-                    _parkingNotes.Clear();
-                    _runner.Queue(() =>
-                    {
-                        foreach ((ParkingArea Area, ParkingLotWriter Writer) lot in built)
-                            if (lot.Writer.Laid) _parkingNotes.Add(lot.Writer.PlaceStalls());
-                    });
+                    run.Settle--;
                     return false;
                 }
-                if (_parkingFrames < ParkingAreaFrames + (_parkingAll ? ParkingSettleFramesAll : ParkingSettleFrames)) return false;
 
-                ParkingLotWriter one = built[0].Writer;
-                try { CameraGoTo.LookAt(World, one.Centre.x, one.Centre.z); }
-                catch (InvalidOperationException) { }
-                string at = "; the lot is at x " + one.Centre.x.ToString("0", CultureInfo.InvariantCulture) + ", z " + one.Centre.z.ToString("0", CultureInfo.InvariantCulture);
-                if (!_parkingAll)
+                switch (run.Phase)
                 {
-                    if (_parkingNotes.Count != 0) Note(_parkingNotes[0]);
-                    return ParkingOver(one.Laid ? one.Check() + at : "Parking lot trial: the lot was not laid out");
-                }
+                    case ParkingPhase.Pave:
+                        if (run.Index == total || run.StallsLeft == 0)
+                        {
+                            run.UnpavedByLimit = run.Lots.Length - run.Index;
+                            run.Roads = null;
+                            run.Phase = ParkingPhase.Mark;
+                            run.Index = 0;
+                            run.Settle = ParkingAreaFrames;
+                            ImportLog.Write("Parking paving finished after " + run.Clock.ElapsedMilliseconds + " ms");
+                            return false;
+                        }
+                        var paving = run.Lots[run.Index];
+                        if (!run.Prepared)
+                        {
+                            _runner.Queue(() => paving.Writer.Prepare(paving.Area, run.Roads!));
+                            run.Prepared = true;
+                        }
+                        else if (paving.Writer.LayoutReady)
+                        {
+                            _runner.Queue(() =>
+                            {
+                                string note = paving.Writer.Build(paving.Area, Math.Min(run.StallsLeft, ParkingAreas.TrialStallsPerLotLimit));
+                                if (!run.All || !paving.Writer.Laid) ImportLog.Write(note);
+                                run.StallsLeft -= paving.Writer.StallCount;
+                                run.Index++;
+                                run.Prepared = false;
+                            });
+                        }
+                        return false;
 
-                int laidOut = 0, paved = 0, placed = 0, alive = 0, moved = 0, parking = 0, linked = 0, walking = 0, noLinks = 0, crossed = 0, crossedRoad = 0, loose = 0;
-                var noWalk = new SortedDictionary<string, int>(StringComparer.Ordinal);
-                foreach ((ParkingArea Area, ParkingLotWriter Writer) lot in built)
-                {
-                    if (!lot.Writer.Laid) continue;
-                    laidOut++;
-                    lot.Writer.Check();
-                    if (lot.Writer.Paved) paved++;
-                    placed += lot.Writer.Placed; alive += lot.Writer.Alive; moved += lot.Writer.Moved;
-                    parking += lot.Writer.Parking; linked += lot.Writer.Linked; walking += lot.Writer.Walking;
-                    if (lot.Writer.Placed != 0 && lot.Writer.Linked == 0) noLinks++;
-                    crossed += lot.Writer.Crossed; crossedRoad += lot.Writer.CrossedRoad; loose += lot.Writer.Loose;
-                    foreach (KeyValuePair<string, int> kind in lot.Writer.NoWalkBeside) noWalk[kind.Key] = (noWalk.TryGetValue(kind.Key, out int n) ? n : 0) + kind.Value;
+                    case ParkingPhase.Mark:
+                        if (run.Index == total)
+                        {
+                            run.Phase = ParkingPhase.Check;
+                            run.Index = 0;
+                            run.Settle = run.All ? ParkingSettleFramesAll : ParkingSettleFrames;
+                            ImportLog.Write("Parking markings finished after " + run.Clock.ElapsedMilliseconds + " ms");
+                        }
+                        else
+                        {
+                            ParkingLotWriter writer = run.Lots[run.Index].Writer;
+                            if (!writer.Laid) run.Index++;
+                            else _runner.Queue(() =>
+                            {
+                                if (!writer.PlaceStalls(ParkingStallsPerFrame, out string note)) return;
+                                if (!run.All || !writer.Paved) ImportLog.Write(note);
+                                run.Index++;
+                            });
+                        }
+                        return false;
+
+                    default:
+                        if (run.Index == total) return FinishParking(run);
+                        ParkingLotWriter checkedLot = run.Lots[run.Index++].Writer;
+                        if (checkedLot.Paved)
+                        {
+                            string readback = checkedLot.Check();
+                            if (!run.All) ImportLog.Write(readback);
+                        }
+                        return false;
                 }
-                return ParkingOver("Parking lot trial, all lots: " + built.Count + " lots with aisle roads (mapped, or drawn by the mod), " + laidOut + " laid out with the game's sizes, " + paved + " paved; "
-                    + placed + " stall markings placed, " + alive + " exist, " + moved + " were moved by the game; " + parking + " parking lanes, " + linked + " linked to a driving lane, "
-                    + walking + " to a walking lane" + (noWalk.Count == 0 ? string.Empty : " (without one, by the road beside: " + string.Join(", ", noWalk.Select(k => k.Value + " at '" + k.Key + "'")) + ")")
-                    + "; " + crossed + " stalls left off because something runs through them (" + crossedRoad + " a road, " + (crossed - crossedRoad) + " a path or track); " + loose + " stalls with no built road within reach; " + noLinks + " lots where no stall is linked; " + _parkingLeftOut + "; the first lot (" + built[0].Area.SourceId + ")" + at.Substring(9));
             }
             catch (Exception ex)
             {
                 Mod.Log.Error("WorldEngine parking lot trial failed: " + ex);
-                return ParkingOver("Parking lot trial failed: " + ex.Message);
+                return CompleteParking("Parking lot trial failed: " + ex.Message);
             }
         }
 
-        private bool ParkingOver(string note)
+        private bool BeginParking()
         {
-            Note(note);
+            ParkingAreas? areas = ParkingAreas.Latest;
+            if (areas == null) return CompleteParking("Parking lot trial: no mapped surface lots to build");
+            bool all = ParkingAreas.BuildAll;
+            ParkingArea? first = all ? null : ParkingLotWriter.Choose(areas);
+            IReadOnlyList<ParkingArea> chosen = all ? areas.TrialLots
+                : first is ParkingArea area ? new[] { area } : Array.Empty<ParkingArea>();
+            if (chosen.Count == 0) return CompleteParking("Parking lot trial: " + areas.Areas.Count + " mapped surface lots, none could be laid out");
+            var run = _parkingRun = new ParkingRun(areas, chosen, World, all);
+            ShowProgress(PanelTexts.ParkingProgress(0, run.Lots.Length));
+            ImportLog.Write("Parking step start: " + areas.Areas.Count + " mapped surface lots; " + run.Lots.Length + " selected");
+            _runner.Queue(() => run.Roads = ParkingLotWriter.Roads(World.EntityManager));
+            return false;
+        }
+
+        private bool FinishParking(ParkingRun run)
+        {
+            var paved = run.Lots.Where(lot => lot.Writer.Paved).ToArray();
+            var linked = paved.Where(lot => lot.Writer.Linked > 0).ToArray();
+            ParkingLotWriter? example = linked.Select(lot => lot.Writer).FirstOrDefault()
+                ?? paved.Select(lot => lot.Writer).FirstOrDefault();
+            string where = string.Empty;
+            if (example != null)
+            {
+                try { CameraGoTo.LookAt(World, example.Centre.x, example.Centre.z); }
+                catch (InvalidOperationException) { }
+                where = "; example at x " + example.Centre.x.ToString("0", CultureInfo.InvariantCulture)
+                    + ", z " + example.Centre.z.ToString("0", CultureInfo.InvariantCulture);
+            }
+            int noPavement = run.Lots.Length - run.UnpavedByLimit - paved.Length;
+            string limits = run.All
+                ? "; " + (run.Areas.OutsideTrialLimit + run.UnpavedByLimit) + " left out by the trial limit (up to "
+                    + ParkingAreas.TrialLotLimit + " lots, " + ParkingAreas.TrialStallLimit + " stalls overall and "
+                    + ParkingAreas.TrialStallsPerLotLimit + " per lot); " + run.Areas.LayoutSkipped + " could not be laid out from the map"
+                : "; one lot selected for the trial";
+            return CompleteParking("Parking lot trial: " + linked.Length + " usable lots out of " + run.Areas.Areas.Count
+                + " mapped surface lots; " + (run.Areas.Areas.Count - linked.Length) + " left without usable parking; " + paved.Length + " paved, of which " + (paved.Length - linked.Length) + " had no driving connection; "
+                + noPavement + " selected lots had no usable pavement or layout" + limits + "; "
+                + paved.Sum(lot => lot.Writer.Linked) + " parking lanes linked to a driving lane, "
+                + paved.Sum(lot => lot.Writer.Walking) + " linked to walking lanes; "
+                + paved.Sum(lot => lot.Writer.Alive) + " stall markings present, "
+                + paved.Sum(lot => lot.Writer.Moved) + " moved by the game, "
+                + paved.Sum(lot => lot.Writer.Loose) + " without a built road within reach; "
+                + run.Lots.Sum(lot => lot.Writer.StallsTrimmed) + " stalls left off by the trial limit and "
+                + paved.Sum(lot => lot.Writer.Crossed) + " left off because a road, path or track crosses them; "
+                + "parking step " + run.Clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s, longest frame "
+                + run.LongestFrame.ToString("0.0", CultureInfo.InvariantCulture) + " ms" + where);
+        }
+
+        private bool CompleteParking(string note)
+        {
+            ImportLog.Write(note);
+            _report = _report!.WithNote(Layer.Roads, note);
+            _parkingFinished = true;
+            _parkingRun = null;
             ParkingAreas.Latest = null;
-            _parkingLots = null;
-            _parkingNotes.Clear();
-            _parkingFrames = 0;
+            ShowProgress(string.Empty);
             return true;
         }
 
-        private void Note(string text)
+        private void ResetParking()
         {
-            if (text.Length == 0) return;
-            ImportLog.Write(text);
-            _report = _report!.WithNote(Layer.Roads, text);
+            _parkingFinished = false;
+            _parkingRun = null;
+            ParkingAreas.Latest = null;
         }
     }
 }

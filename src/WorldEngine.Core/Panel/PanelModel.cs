@@ -171,7 +171,7 @@ namespace WorldEngine.Core.Panel
                 KeepImporting = new PanelControl("keepImporting", PanelTexts.KeepImporting, asking, visible: asking),
                 Back = new PanelControl("back", PanelTexts.Back, state == PanelState.Finished, visible: state == PanelState.Finished),
                 // While generating, the detailed step text says "forced" and "refused": only with the diagnostic tables on (in-game finding 8).
-                Progress = busy ? (input.CancelRequested ? PanelTexts.Stopping : input.DiagnosticTables ? input.Progress : string.Empty)
+                Progress = busy ? (input.CancelRequested ? PanelTexts.Stopping : input.DiagnosticTables || input.Step == ImportStep.Parking ? input.Progress : string.Empty)
                     : input.Refusal != ImportRefusal.None ? PanelTexts.RefusalLine(input.Refusal, input.RefusalDetail)
                     : PanelTexts.EndLine(input.End, input.EndDetail),
                 Clock = busy ? PanelTexts.Clock(input.Elapsed) : string.Empty,
@@ -214,11 +214,11 @@ namespace WorldEngine.Core.Panel
                 view.MiniBar = new PanelControl("miniBar", string.Empty, false, visible: false);
                 return;
             }
-            IReadOnlyList<ImportStep> steps = ImportSteps.For(input.Layers, input.RecheckBuiltRoads);
+            IReadOnlyList<ImportStep> steps = ImportSteps.For(input.Layers, input.RecheckBuiltRoads, input.ParkingLots);
             // A step not in the list (it should not happen) counts after the steps before it.
             int index = steps.Count(s => s < input.Step);
             bool listed = index < steps.Count && steps[index] == input.Step;
-            var failed = new HashSet<ImportStep>(input.Problems.Select(p => ImportSteps.Of(p.Layer)));
+            var failed = new HashSet<ImportStep>(input.Problems.Where(p => !p.Partial).Select(p => ImportSteps.Of(p.Layer)));
             double share = Math.Max(0d, Math.Min(1d, double.IsNaN(input.StepShare) ? 0d : input.StepShare));
             int count = steps.Count, number = Math.Min(index + 1, count);
             view.StepLine = PanelTexts.StepLine(number, count, input.Step);
@@ -242,7 +242,7 @@ namespace WorldEngine.Core.Panel
         public static double? EstimateSeconds(PanelInput input)
         {
             WorkUnits? work = GuessedWork(input);
-            return work == null ? (double?)null : TimeEstimate.Seconds(ImportSteps.For(input.Layers, input.RecheckBuiltRoads), work, input.Rates);
+            return work == null ? (double?)null : TimeEstimate.Seconds(ImportSteps.For(input.Layers, input.RecheckBuiltRoads, input.ParkingLots), work, input.Rates);
         }
 
         /// <summary>The Scale one step smaller (<paramref name="direction"/> -1) or larger (+1), staying within <see cref="ScaleSteps"/>.</summary>

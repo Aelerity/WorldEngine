@@ -18,7 +18,10 @@ namespace WorldEngine.Core.Import
         Orchard,
 
         /// <summary>An OpenStreetMap tree or tree row.</summary>
-        Mapped
+        Mapped,
+
+        /// <summary>Garden and street trees on dry built-up land.</summary>
+        Town
     }
 
     /// <summary>
@@ -58,7 +61,7 @@ namespace WorldEngine.Core.Import
         private readonly TreeClass[] _classes;
         private readonly uint _noiseSeed;
         private IReadOnlyList<MappedTreeSpot>? _mappedSpots;
-        private volatile Pools? _pools;
+        private volatile Pools? _pools, _townPools;
 
         public TreesPlan(float[] x, float[] z, uint[] seeds, TreeOrigin[] origins, bool warmClimate)
             : this(x, z, seeds, origins, warmClimate, origins?.Select(o => o == TreeOrigin.Orchard ? TreeClass.Fruit : TreeClass.Broadleaf).ToArray()!, 0u, null)
@@ -148,8 +151,7 @@ namespace WorldEngine.Core.Import
         internal uint Seed(int tree) => _seeds[tree];
 
         /// <summary>
-        /// True near the equator (within 30 degrees), where palms suit the place; elsewhere the
-        /// Mod leaves palms out of the species list.
+        /// True where palms suit the place: near the equator and on mild dry coasts.
         /// </summary>
         public bool WarmClimate { get; }
 
@@ -176,8 +178,19 @@ namespace WorldEngine.Core.Import
             if (MappedGenus(tree) is TreeGenus genus && pools.OfGenus(genus) is int[] of
                 && (genus == TreeGenus.Other ? of.Where(i => species[i].Class == TreeClass.Fruit).ToArray() : of) is int[] named && named.Length > 0)
                 return named[(int)(TreeScatter.Mix(_seeds[tree] ^ 0x1F83D9ABu) % (uint)named.Length)];
+            if (_origins[tree] == TreeOrigin.Town)
+            {
+                Pools? townPools = _townPools;
+                if (townPools == null || !ReferenceEquals(townPools.List, species))
+                    _townPools = townPools = new Pools(species, species.Select(s => s.Class).ToArray(),
+                        species.Select(s => (Climate?.Weight(s) ?? 1d) * TownAccent(s.Genus)).ToArray(), WarmClimate);
+                return Pick(tree, townPools);
+            }
             return Pick(tree, pools);
         }
+
+        private static double TownAccent(TreeGenus genus) =>
+            genus == TreeGenus.Cactus || genus == TreeGenus.Succulent ? 0.04d : 1d;
 
         /// <summary>
         /// As <see cref="Species(int, IReadOnlyList{TreeSpeciesInfo})"/> for a list known only by

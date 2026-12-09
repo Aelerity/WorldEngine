@@ -69,7 +69,9 @@ namespace WorldEngine.Core.Import
 
     internal static class FencesLayer
     {
-        private const string Contract = "osm-fences-and-blocks/1";
+        private const string Contract = "osm-fences-and-blocks/2";
+        internal const string MissingTileNote = "Missing fence and hedge data in tile ";
+        private static readonly Uri NorthAmericaMirror = new Uri("https://ovp.dresel.systems/api-na/interpreter");
         private static readonly string[] BuiltUpUses = { "residential", "commercial", "retail", "industrial", "garages" };
         private static readonly ProviderDescriptor Descriptor = new ProviderDescriptor(
             new ProviderId("openstreetmap"), new DatasetId("osm-fences-and-blocks"), OpenStreetMapTransportProvider.DatasetVersion,
@@ -88,15 +90,21 @@ namespace WorldEngine.Core.Import
             var ways = new Dictionary<long, XElement>();
             var relations = new Dictionary<long, XElement>();
             Uri[] endpoints = OverpassEndpointPool.Resolve(OpenStreetMapTransportProvider.DefaultEndpoint, OpenStreetMapTransportProvider.DefaultEndpoint);
+            Uri[] northAmericaEndpoints = endpoints.Take(1).Append(NorthAmericaMirror).Concat(endpoints.Skip(1)).ToArray();
             GeographicEnvelope envelope = context.ProviderQueryEnvelope;
-            foreach (LongitudeInterval interval in envelope.LongitudeIntervals)
+            int across = Math.Max(1, Math.Min(4, (int)Math.Ceiling(request.RealWorldWidthMetres / 8000d)));
+            int received = 0;
+            var budget = DownloadBudget.ForBusyServers(TimeSpan.FromSeconds(45), request.RoadRetryPause);
+            using var downloadDeadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            downloadDeadline.CancelAfter(TimeSpan.FromMinutes(3));
+            foreach ((double south, double west, double north, double east) in Tiles(envelope, across))
             {
-                string bbox = Format(envelope.SouthDegrees) + "," + Format(interval.WestDegrees) + ","
-                    + Format(envelope.NorthDegrees) + "," + Format(interval.EastDegrees);
+                token.ThrowIfCancellationRequested();
+                string bbox = Format(south) + "," + Format(west) + "," + Format(north) + "," + Format(east);
                 string landuse = "[\"landuse\"~\"^(" + string.Join("|", BuiltUpUses) + ")$\"]";
-                // Also fetch an enclosing block at the map centre, even if none of its nodes are in the box.
-                string query = "[out:xml][timeout:90];is_in(" + Format(request.Centre.LatitudeDegrees) + ","
-                    + Format(request.Centre.LongitudeDegrees) + ")->.containing;("
+                // Fetch enclosing blocks at each tile's centre, even if their boundaries lie beyond the box.
+                string query = "[out:xml][timeout:35];is_in(" + Format((south + north) / 2) + ","
+                    + Format((west + east) / 2) + ")->.containing;("
                     + "way[\"barrier\"~\"^(fence|hedge)$\"](" + bbox + ");way" + landuse + "(" + bbox + ");"
                     + "relation[\"type\"=\"multipolygon\"]" + landuse + "(" + bbox + ");"
                     + "way(pivot.containing)" + landuse + ";relation(pivot.containing)[\"type\"=\"multipolygon\"]" + landuse + ";);(._;>;);out body;";
@@ -104,14 +112,31 @@ namespace WorldEngine.Core.Import
                 {
                     { "format", "osm-xml-0.6" }, { "queryContract", Contract }, { "querySha256", StreetTrees.Sha256(query) }
                 });
-                SourceResponse response = await source.FetchAsync(new DownloadRequestSpec(identity, endpoints, server => StreetTrees.Post(server, query)), token).ConfigureAwait(false);
-                if (!response.Succeeded) throw new IOException(response.Failure);
-                if (response.Note.Length > 0) notes.Add("OpenStreetMap fences and built-up blocks used " + response.Note);
-                using Stream stream = response.OpenRead();
-                using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
-                XElement? root = XDocument.Load(reader).Root;
-                if (root?.Name != "osm" || root.Element("remark") != null)
-                    throw new IOException("OpenStreetMap returned an incomplete fence and block answer: " + root?.Element("remark")?.Value);
+                XElement? root;
+                try
+                {
+                    downloadDeadline.Token.ThrowIfCancellationRequested();
+                    // The regional server responds with empty XML outside its extract. Use it only for tiles inside the
+                    // contiguous United States' bounding box, well within its North American coverage.
+                    bool coveredByMirror = south >= 24d && north <= 50d && west >= -126d && east <= -65d;
+                    var fetch = new DownloadRequestSpec(identity, coveredByMirror ? northAmericaEndpoints : endpoints,
+                        server => StreetTrees.Post(server, query)) { Budget = budget };
+                    SourceResponse response = await source.FetchAsync(fetch, downloadDeadline.Token).ConfigureAwait(false);
+                    if (!response.Succeeded) throw new IOException(response.Failure);
+                    using Stream stream = response.OpenRead();
+                    using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+                    root = XDocument.Load(reader).Root;
+                    if (root?.Name != "osm" || root.Element("remark") != null)
+                        throw new IOException("OpenStreetMap returned an incomplete answer: " + root?.Element("remark")?.Value);
+                    if (response.Note.Length > 0) notes.Add("OpenStreetMap fences and built-up blocks in " + bbox + " used " + response.Note);
+                }
+                catch (Exception ex) when (ex is IOException || ex is XmlException || (ex is OperationCanceledException && !token.IsCancellationRequested))
+                {
+                    string reason = downloadDeadline.IsCancellationRequested ? "the fence download ran out of time" : ex.Message;
+                    notes.Add(MissingTileNote + bbox + " (south, west, north, east): " + reason);
+                    continue;
+                }
+                received++;
                 foreach (XElement element in root.Elements())
                 {
                     token.ThrowIfCancellationRequested();
@@ -127,6 +152,8 @@ namespace WorldEngine.Core.Import
                     }
                 }
             }
+
+            if (received == 0) return null;
 
             var blocks = new List<Block>();
             bool incomplete = false;
@@ -198,6 +225,23 @@ namespace WorldEngine.Core.Import
                 report.Add(new ReportEntry(reason == null ? Outcome.Built : Outcome.Skipped, feature, reason ?? string.Empty));
             }
             return new RoadsPlan(pieces);
+        }
+
+        private static IEnumerable<(double South, double West, double North, double East)> Tiles(GeographicEnvelope envelope, int across)
+        {
+            double height = (envelope.NorthDegrees - envelope.SouthDegrees) / across;
+            double longitudeSpan = envelope.LongitudeIntervals.Sum(interval => interval.EastDegrees - interval.WestDegrees);
+            foreach (LongitudeInterval interval in envelope.LongitudeIntervals)
+            {
+                double span = interval.EastDegrees - interval.WestDegrees;
+                int columns = longitudeSpan > 0 ? Math.Max(1, (int)Math.Ceiling(across * span / longitudeSpan)) : 1;
+                double width = span / columns;
+                for (int row = 0; row < across; row++)
+                    for (int column = 0; column < columns; column++)
+                        yield return (envelope.SouthDegrees + row * height, interval.WestDegrees + column * width,
+                            row == across - 1 ? envelope.NorthDegrees : envelope.SouthDegrees + (row + 1) * height,
+                            column == columns - 1 ? interval.EastDegrees : interval.WestDegrees + (column + 1) * width);
+            }
         }
 
         private static PathClashes.Grid NetworkOutlines(RoadCatalogue? catalogue, RoadsPlan? roads, PathsPlan? paths, RailPlan? rail)
