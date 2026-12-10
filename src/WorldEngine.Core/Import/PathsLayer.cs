@@ -667,8 +667,10 @@ namespace WorldEngine.Core.Import
                     else surfaced[way.OsmWayId] = UndergroundNote(way);
                     continue;
                 }
-                if (!way.Semantics.IsBridge) continue;
+                bool covered = Tunnels.IsCoveredAbove(way);
+                if (!way.Semantics.IsBridge && !covered) continue;
                 if (byWay[way.OsmWayId].Any(e => Crosses(e, groundOnly: false))) result[way.OsmWayId] = Math.Max(1, layer);
+                else if (covered) surfaced[way.OsmWayId] = "mapped as a tunnel on a positive layer (a covered way in a building above the ground) but passes over no planned road, track or water: built on the ground surface";
             }
             return result;
 
@@ -901,7 +903,7 @@ namespace WorldEngine.Core.Import
         }
 
         private static bool IsUnderground(TransportWay way) =>
-            (way.Semantics.IsTunnel && !string.Equals(way.Semantics.Tunnel, "building_passage", StringComparison.OrdinalIgnoreCase))
+            (way.Semantics.IsTunnel && !Tunnels.IsCoveredAbove(way) && !string.Equals(way.Semantics.Tunnel, "building_passage", StringComparison.OrdinalIgnoreCase))
             || (!way.Semantics.IsBridge && way.Semantics.Layer.HasValue && way.Semantics.Layer.Value < 0)
             || string.Equals(Tag(way, "location"), "underground", StringComparison.OrdinalIgnoreCase);
 

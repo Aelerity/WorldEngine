@@ -1,5 +1,22 @@
 # Change log
 
+## 0.9.0-beta.7
+
+### Roads
+
+- Divided streets become one road with a median, instead of two carriageways pinched together at junctions. Highways stay divided.
+- Side-by-side raised roads merge into one deck instead of overlapping.
+- Roads mapped inside buildings above the ground, such as bus terminal floors, are built raised instead of as tunnels. Nearby streets no longer sink into deep cuts.
+
+### Fences
+
+- One unreadable built-up area no longer removes every fence on the map. Only fences near it are left out.
+
+### Known limits
+
+- Stacked roads inside large buildings can sit closer together than the game allows, and some underground ramps there are left out. The report lists each one.
+- Covered rail yards can show as open trenches.
+
 ## 0.9.0-beta.6
 
 - The parking trial builds lots a little at a time so large imports stay responsive. It starts with the largest lots and lists anything left out.

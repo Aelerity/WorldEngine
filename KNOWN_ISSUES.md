@@ -1,6 +1,6 @@
 # Known issues
 
-These are the limits of World Engine 0.9.0-beta.6 that you will meet. The
+These are the limits of World Engine 0.9.0-beta.7 that you will meet. The
 numbers come from measured runs on the places named; other places will differ,
 and none of them is a promise.
 
@@ -43,6 +43,10 @@ The Import report names this exception when it occurs.
 
 Some tunnels are built and others are not. The Import report lists the roads
 that were left out or built rough.
+
+Roads stacked inside large buildings, such as bus terminal floors, can sit
+closer together than the game allows, and some underground ramps there are
+left out. Covered rail yards can show as open trenches.
 
 ## Rail is weak in dense cities
 

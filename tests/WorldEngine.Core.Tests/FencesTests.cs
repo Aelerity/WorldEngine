@@ -76,8 +76,30 @@ namespace WorldEngine.Core.Tests
             result = await ImportPlanner.PlanAsync(request, source, null, CancellationToken.None);
             Check(result.Plan.Fences == null && ImportSteps.NotPlanned(request.Layers, result.Plan, result.Report).Count == 1,
                 "an entirely unavailable fence download is still shown as a problem");
-            Console.WriteLine("Fences tests: PASS (14 checks)");
-            return 14;
+
+            // One built-up area mapped with holes but no outer boundary, near the hedge and far from the fence.
+            string brokenNearHedge = Xml.Replace("</osm>", @"<node id=""13"" lat=""0.0035"" lon=""-0.0005""/><node id=""14"" lat=""0.0035"" lon=""0.0005""/>
+  <node id=""15"" lat=""0.004"" lon=""0.0005""/><node id=""16"" lat=""0.004"" lon=""-0.0005""/>
+  <way id=""52""><nd ref=""13""/><nd ref=""14""/><nd ref=""15""/><nd ref=""16""/><nd ref=""13""/></way>
+  <relation id=""61""><member type=""way"" ref=""52"" role=""inner""/><tag k=""type"" v=""multipolygon""/><tag k=""landuse"" v=""commercial""/></relation>
+</osm>");
+            result = await ImportPlanner.PlanAsync(request, new FenceSource { Xml = brokenNearHedge }, null, CancellationToken.None);
+            report = result.Report.Layers.Single();
+            Check(report.Built == 1 && report.Entries.Any(e => e.Feature.Contains("102") && e.Outcome == Outcome.Built),
+                "a built-up area without an outer boundary does not stop fences away from it");
+            Check(report.Entries.Any(e => e.Feature.Contains("103") && e.Outcome == Outcome.Skipped && e.Reason.Contains("osm:relation:61") && e.Reason.Contains("incomplete")),
+                "a hedge near the broken area is left out and names it");
+            Check(report.Notes.Any(n => n.Contains("osm:relation:61") && n.Contains("100 m")), "the report names the broken area and the margin");
+
+            string brokenUnplaced = Xml.Replace("</osm>", @"<relation id=""62""><member type=""way"" ref=""998"" role=""inner""/><tag k=""type"" v=""multipolygon""/><tag k=""landuse"" v=""commercial""/></relation>
+</osm>");
+            result = await ImportPlanner.PlanAsync(request, new FenceSource { Xml = brokenUnplaced }, null, CancellationToken.None);
+            report = result.Report.Layers.Single();
+            Check(report.Built == 0 && report.Entries.All(e => e.Outcome == Outcome.Skipped && e.Reason.Length > 0)
+                && report.Notes.Any(n => n.Contains("osm:relation:62")),
+                "a built-up area with no mapped part at all still leaves every fence out, with a reason");
+            Console.WriteLine("Fences tests: PASS (18 checks)");
+            return 18;
         }
 
         private static void Check(bool condition, string message)
@@ -89,6 +111,7 @@ namespace WorldEngine.Core.Tests
         {
             public int Fetches { get; private set; }
             public int FailedTile { get; set; }
+            public string Xml { get; set; } = FencesTests.Xml;
 
             public Task<SourceResponse> FetchAsync(DownloadRequestSpec request, CancellationToken token)
             {
@@ -97,7 +120,7 @@ namespace WorldEngine.Core.Tests
                 Fetches++;
                 if (Fetches == FailedTile)
                     return Task.FromResult(SourceResponse.Failed(System.Net.HttpStatusCode.ServiceUnavailable, "overpass-api.de HTTP 503"));
-                return Task.FromResult(SourceResponse.Content(() => new MemoryStream(Encoding.UTF8.GetBytes(Xml))));
+                return Task.FromResult(SourceResponse.Content(() => new MemoryStream(Encoding.UTF8.GetBytes(this.Xml))));
             }
         }
     }

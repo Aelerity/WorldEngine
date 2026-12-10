@@ -69,11 +69,11 @@ Source code: https://github.com/Aelerity/WorldEngine</LongDescription>
   <Screenshot Value='' />
   <Tag Value='' />
   <ForumLink Value='' />
-  <ModVersion Value='0.9.0-beta.6' />
+  <ModVersion Value='0.9.0-beta.7' />
   <GameVersion Value='1.7.*' />
   <Dependency Id='' />
   <RequiredDLC Value='' />
-  <ChangeLog Value='- The parking trial builds lots a little at a time so large imports stay responsive. It starts with the largest lots and lists anything left out.&#10;- Fences and hedges download more reliably. If part of the map is unavailable, the import keeps what it can download.&#10;- Mild dry places such as coastal Southern California get greener ground and a more varied mix of trees. Cactus and agave are accents in town.' />
+  <ChangeLog Value='- Divided streets become one road with a median, instead of two carriageways pinched together at junctions. Highways stay divided.&#10;- Side-by-side raised roads merge into one deck instead of overlapping.&#10;- Roads mapped inside buildings above the ground, such as bus terminal floors, are built raised instead of as tunnels. Nearby streets no longer sink into deep cuts.&#10;- One unreadable built-up area no longer removes every fence on the map. Only fences near it are left out.' />
   <ExternalLink Type='github' Url='https://github.com/Aelerity/WorldEngine' />
   <AccessLevel Value='Public' />
 </Publish>

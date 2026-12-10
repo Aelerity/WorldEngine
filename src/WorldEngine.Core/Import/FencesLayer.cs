@@ -156,22 +156,41 @@ namespace WorldEngine.Core.Import
             if (received == 0) return null;
 
             var blocks = new List<Block>();
+            var unsure = new List<UnsureBlock>();
             bool incomplete = false;
-            foreach (XElement way in ways.Values.Where(BuiltUp))
+            foreach (var item in ways.Where(w => BuiltUp(w.Value)))
             {
-                long[] ring = NodeIds(way);
+                long[] ring = NodeIds(item.Value);
                 if (ReadRing(ring, nodes) is { } outline) blocks.Add(new Block(new[] { outline }, Array.Empty<LocalCoordinate[]>()));
-                else incomplete = true;
+                else Unsure("osm:way:" + item.Key.ToString(CultureInfo.InvariantCulture), ring);
             }
 
-            foreach (XElement relation in relations.Values.Where(BuiltUp))
+            foreach (var item in relations.Where(r => BuiltUp(r.Value)))
             {
                 token.ThrowIfCancellationRequested();
-                XElement[] members = relation.Elements("member").Where(m => (string?)m.Attribute("type") == "way").ToArray();
+                XElement[] members = item.Value.Elements("member").Where(m => (string?)m.Attribute("type") == "way").ToArray();
                 LocalCoordinate[][]? outer = Rings(members.Where(m => (string?)m.Attribute("role") != "inner"), ways, nodes);
                 LocalCoordinate[][]? inner = Rings(members.Where(m => (string?)m.Attribute("role") == "inner"), ways, nodes);
-                if (outer == null || outer.Length == 0 || inner == null) incomplete = true;
+                if (outer == null || outer.Length == 0 || inner == null)
+                    Unsure("osm:relation:" + item.Key.ToString(CultureInfo.InvariantCulture),
+                        members.SelectMany(m => ways.TryGetValue(Ref(m), out XElement? way) ? NodeIds(way) : Array.Empty<long>()));
                 else blocks.Add(new Block(outer, inner));
+            }
+
+            // A block whose outline cannot be read only rules out fences near its mapped parts. With no mapped
+            // part to place it, the block could be anywhere, so every fence is left out as before.
+            void Unsure(string sourceId, IEnumerable<long> nodeIds)
+            {
+                LocalCoordinate[] known = nodeIds.Where(nodes.ContainsKey).Select(id => nodes[id]).ToArray();
+                if (known.Length == 0)
+                {
+                    incomplete = true;
+                    notes.Add("Built-up block " + sourceId + " has no mapped outline, so every fence and hedge is left out");
+                    return;
+                }
+                unsure.Add(new UnsureBlock(sourceId, known));
+                notes.Add("Built-up block " + sourceId + " has an incomplete mapped outline, so fences and hedges within "
+                    + UnsureBlock.MarginMetres.ToString("0", CultureInfo.InvariantCulture) + " m of its mapped parts are left out");
             }
 
             PathClashes.Grid networks = NetworkOutlines(request.RoadCatalogue, roads, paths, rail);
@@ -202,6 +221,8 @@ namespace WorldEngine.Core.Import
                             double length = TransportGeometryMath.Distance(a, b);
                             if (blocks.Any(block => block.Touches(a, b, type.HalfWidth)))
                                 reason = "the line touches a mapped built-up block";
+                            else if (unsure.FirstOrDefault(block => block.Touches(a, b, type.HalfWidth)) is { } near)
+                                reason = "the line is near built-up block " + near.SourceId + ", whose mapped outline is incomplete";
                             else if (length < Math.Max(0.01, type.MinimumLength)) reason = "a mapped section is shorter than the game's minimum";
                             else if (Along(a, b, length, p => water?.IsWaterAt(p.X, p.Z) == true))
                                 reason = "the mapped line crosses planned water";
@@ -314,6 +335,26 @@ namespace WorldEngine.Core.Import
                 rings.Add(outline);
             }
             return rings.ToArray();
+        }
+
+        /// <summary>The box around the mapped parts of a built-up block whose outline cannot be read, widened by a margin.</summary>
+        private sealed class UnsureBlock
+        {
+            public const double MarginMetres = 100d;
+            private readonly double _west, _east, _south, _north;
+
+            public UnsureBlock(string sourceId, IReadOnlyCollection<LocalCoordinate> known)
+            {
+                SourceId = sourceId;
+                _west = known.Min(p => p.X) - MarginMetres; _east = known.Max(p => p.X) + MarginMetres;
+                _south = known.Min(p => p.Z) - MarginMetres; _north = known.Max(p => p.Z) + MarginMetres;
+            }
+
+            public string SourceId { get; }
+
+            public bool Touches(LocalCoordinate a, LocalCoordinate b, double halfWidth) =>
+                Math.Max(a.X, b.X) + halfWidth >= _west && Math.Min(a.X, b.X) - halfWidth <= _east
+                && Math.Max(a.Z, b.Z) + halfWidth >= _south && Math.Min(a.Z, b.Z) - halfWidth <= _north;
         }
 
         private sealed class Block

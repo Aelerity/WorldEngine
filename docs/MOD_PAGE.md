@@ -1,6 +1,6 @@
 # Paradox Mods page text
 
-The text for the mod's page on Paradox Mods, version 0.9.0-beta.6. The short
+The text for the mod's page on Paradox Mods, version 0.9.0-beta.7. The short
 description is also `ShortDescription` in
 `src/WorldEngine.Mod/Properties/PublishConfiguration.xml`; its
 `LongDescription` holds the longer description with the known limits and how
