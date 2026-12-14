@@ -1,5 +1,6 @@
-import { MouseEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import { InputHTMLAttributes, MouseEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import { bindTrigger, bindTriggerWithArgs, bindValue, useValue } from "cs2/api";
+import { getModule } from "cs2/modding";
 import { Scrollable, Tooltip } from "cs2/ui";
 import styles from "./worldengine-panel.module.css";
 import { PlaceSearch } from "./place-search";
@@ -18,6 +19,7 @@ const scaleDown = bindTrigger(group, "scaleDown");
 const scaleUp = bindTrigger(group, "scaleUp");
 const applySuggestion = bindTrigger(group, "useSuggestion");
 const startImport = bindTrigger(group, "import");
+const newMap = bindTrigger(group, "newMap");
 // Cancel only asks; Stop cancels at the next safe point, Keep generating closes the question.
 const askCancel = bindTrigger(group, "askCancel");
 const confirmCancel = bindTrigger(group, "confirmCancel");
@@ -127,11 +129,26 @@ const focusOnPress = (e: MouseEvent<HTMLInputElement>) => {
     if (document.activeElement !== e.currentTarget) e.currentTarget.focus();
 };
 
-export const WorldEnginePanel = () => {
+// The game's own text field (registered by the game's UI as game-ui/common/input/text/text-input.tsx). While it has
+// focus it holds the game's key bindings back, so Backspace and Ctrl+A edit the text instead of reaching the editor;
+// a plain input took letters but lost those keys after an Import (#128). A plain input if the game ever moves it.
+let gameTextInput: any = undefined;
+const GameTextInput = (props: InputHTMLAttributes<HTMLInputElement>) => {
+    if (gameTextInput === undefined) {
+        try { gameTextInput = getModule("game-ui/common/input/text/text-input.tsx", "TextInput") ?? null; }
+        catch { gameTextInput = null; }
+    }
+    const Field = gameTextInput;
+    return Field ? <Field {...props} selectAllOnFocus={false} /> : <input {...props} />;
+};
+
+export const WorldEnginePanel = ({ menu = false }: { menu?: boolean }) => {
     const [open, setOpen] = useState(false);
     const [showCredits, setShowCredits] = useState(false);
     const json = useValue(panel$);
     const view = useMemo(() => (json ? JSON.parse(json) as PanelView : null), [json]);
+    // A menu Import continues in the editor. Open its progress panel once when it starts.
+    useEffect(() => { if (!menu && view?.busy) setOpen(true); }, [menu, view?.busy]);
     // What is typed in the Latitude and Longitude fields; until then the Mod's place.
     const [typedLatitude, setTypedLatitude] = useState<string | null>(null);
     const [typedLongitude, setTypedLongitude] = useState<string | null>(null);
@@ -385,12 +402,11 @@ export const WorldEnginePanel = () => {
             case "goTo": return card(id, tip(tips.goTo, <div>{t.goTo}</div>), (
                 <div role="group" aria-label={t.goTo}>
                     <div className={styles.label}>{t.goToBox}</div>
-                    {/* One plain controlled input without a placeholder, which accepts select-all and typing in the game.
-                        Not wrapped in a <label>: the row holds the input and its buttons, and a label holding two
-                        controls made the game's UI engine move the first click's focus away from the input (the
-                        Latitude and Longitude labels hold only their input). */}
+                    {/* One controlled game text field without a placeholder. Not wrapped in a <label>: the row holds the
+                        input and its buttons, and a label holding two controls made the game's UI engine move the first
+                        click's focus away from the input (the Latitude and Longitude labels hold only their input). */}
                     <div className={styles.goToFields}>
-                        <input aria-label={t.goToBox} value={goText} onMouseDown={focusOnPress} onChange={e => setGoText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && view.go.enabled) go(); }} />
+                        <GameTextInput aria-label={t.goToBox} value={goText} onMouseDown={focusOnPress} onChange={e => setGoText(e.currentTarget.value)} onKeyDown={e => { if ((e.key === "Enter" || e.keyCode === 13) && view.go.enabled) go(); }} />
                         <button className={styles.clear} onClick={() => setGoText("")} aria-label={t.clearGoTo}><Glyph name="Close" /></button>
                         {button(view.go, go)}
                     </div>
@@ -414,7 +430,7 @@ export const WorldEnginePanel = () => {
     };
 
     return (
-        <div className={styles.anchor}>
+        <div className={menu ? styles.menuAnchor : styles.anchor}>
             <button className={open ? `${styles.toggle} ${styles.toggleOpen}` : styles.toggle} onClick={() => setOpen(!open)} aria-expanded={open}>{t.title}</button>
             {/* The small bar under the button while the panel is closed; pressing it opens the panel. */}
             {!open && view.miniBar.visible && (
@@ -444,9 +460,9 @@ export const WorldEnginePanel = () => {
                         <div className={styles.dock}>
                             {view.estimateLine && <p className={styles.dockLine}>{view.estimateLine}</p>}
                             {view.progress && <p className={styles.dockLine}>{view.progress}</p>}
-                            {button(view.import, () => startImport(), styles.primary)}
+                            {button(view.import, () => menu ? newMap() : startImport(), styles.primary)}
                             {view.importBlock && <p className={styles.warning}>{view.importBlock}</p>}
-                            <p className={styles.note}>{t.emptyMapLine}</p>
+                            <p className={styles.note}>{menu ? "Generate opens a new map in the editor. You decide when to save it." : t.emptyMapLine}</p>
                         </div>
                     )}
                     <div className={styles.footer}>

@@ -29,6 +29,9 @@ namespace WorldEngine.Mod.Import
         private enum Step { Idle, Planning, Applying }
 
         private bool _editorMap;
+        private DateTime _menuRequestUntil;
+        private bool _loadingNewMap;
+        private bool _startOnNextUpdate;
 
         /// <summary>Frames between the heightmap write and the sea refill, so the terrain has taken the new heights.</summary>
         private const int SeaRefillDelayFrames = 3;
@@ -107,7 +110,11 @@ namespace WorldEngine.Mod.Import
             AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "setPlace", SetPlace));
             AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "scaleDown", () => StepScale(-1)));
             AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "scaleUp", () => StepScale(1)));
-            AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "import", () => StartImport(PanelModel.ImportPayload(_panel))));
+            AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "import", () =>
+            {
+                if (_editorMap) StartImport(PanelModel.ImportPayload(_panel));
+            }));
+            AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "newMap", RequestNewMap));
             // Cancel asks first (the panel model words the question); Stop cancels, Keep generating closes the question.
             AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "askCancel", () => _panel.ConfirmingCancel = _step != Step.Idle));
             AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "confirmCancel", CancelImport));
@@ -251,6 +258,12 @@ namespace WorldEngine.Mod.Import
         protected override void OnUpdate()
         {
             base.OnUpdate();
+            if (_startOnNextUpdate)
+            {
+                _startOnNextUpdate = false;
+                if (_editorMap && Game.SceneFlow.GameManager.instance.gameMode == Game.GameMode.Editor)
+                    StartImport(PanelModel.ImportPayload(_panel));
+            }
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
             if (_lastImportFrame != 0)
             {
@@ -551,7 +564,38 @@ namespace WorldEngine.Mod.Import
             Abandon(ImportEnd.AbandonedMapUnloaded);
             // Each map starts clean (spec #82, story 29): no place, Scale 100%, nothing of the last Import.
             ForgetLastImport();
-            PanelModel.NewMap(_panel);
+            _startOnNextUpdate = false;
+            _loadingNewMap = _editorMap && purpose == Colossal.Serialization.Entities.Purpose.NewMap
+                && DateTime.UtcNow < _menuRequestUntil;
+            _menuRequestUntil = default;
+            if (!_loadingNewMap) PanelModel.NewMap(_panel);
+        }
+
+        // Only an explicit Generate from the main menu may carry a selection across one
+        // fresh editor load. Loading an existing map or a city always clears the request.
+        private void RequestNewMap()
+        {
+            var manager = Game.SceneFlow.GameManager.instance;
+            if (manager.gameMode != Game.GameMode.MainMenu || manager.isGameLoading
+                || _step != Step.Idle || !PanelModel.HasPlace(_panel) || _selected.Count == 0
+                || DateTime.UtcNow < _menuRequestUntil) return;
+            var menu = World.GetExistingSystemManaged<Game.UI.Menu.MenuUISystem>();
+            if (menu == null) return;
+            _menuRequestUntil = DateTime.UtcNow.AddSeconds(15);
+            try { menu.SafeStartEditor(); }
+            catch (Exception ex)
+            {
+                _menuRequestUntil = default;
+                Mod.Log.Warn("Could not open a new editor map: " + ex.Message);
+            }
+        }
+
+        protected override void OnGameLoadingComplete(Colossal.Serialization.Entities.Purpose purpose, Game.GameMode mode)
+        {
+            base.OnGameLoadingComplete(purpose, mode);
+            _startOnNextUpdate = _loadingNewMap && mode == Game.GameMode.Editor
+                && purpose == Colossal.Serialization.Entities.Purpose.NewMap;
+            _loadingNewMap = false;
         }
 
         protected override void OnDestroy()

@@ -1,5 +1,34 @@
 # Change log
 
+## 0.9.0-beta.8
+
+### Ground and trees
+
+- Desert ground and desert plants are used only where a place is really dry. Coastal Southern California, such as Long Beach, now gets normal ground with dry patches instead of desert.
+- Dry cities such as Phoenix keep their desert look. Mapped lawns there stay green.
+- Parks get open lawns with spaced trees instead of dense woods.
+
+### Roads and rail
+
+- Divided streets stay two separate roads across short blocks instead of pinching together at each cross street.
+- Shallow freeway ramps join the freeway more smoothly.
+- Short pieces of railway that were left out between tracks are reconnected.
+
+### Parking lots (trial)
+
+- Each aisle gets its own width, so a lot with a wide road through it is filled with spaces instead of left mostly empty.
+- The trial builds up to 280 lots and 96,000 spaces. The saved Import report lists each mapped lot.
+
+### Panel
+
+- You can start from the main menu: **Generate** opens a new map in the editor and starts there.
+- The **Go to** box uses the game's own text field, so typing, Backspace and Enter work as expected.
+
+### Known limits
+
+- Some railway tracks still end in a buffer stop where the real line continues through a junction.
+- Trees can stand on parking lot pavement.
+
 ## 0.9.0-beta.7
 
 ### Roads

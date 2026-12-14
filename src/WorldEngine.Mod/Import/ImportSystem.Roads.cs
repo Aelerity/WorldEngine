@@ -26,7 +26,7 @@ namespace WorldEngine.Mod.Import
             try
             {
                 RoadCatalogue catalogue = new RoadPrefabCapabilityInspector(World).BuildCatalogue()
-                    .WithRoadBuilderTypes(_roadBuilderTypes.Values.Select(t => t.Road));
+                    .WithRoadBuilderTypes(_roadBuilderTypes.Values.Select(t => t.Road), ImportExperiments.MedianWays);
                 if (_roadBuilderCataloguePath is { } path)
                 {
                     try { File.WriteAllText(path, catalogue.ToText()); }

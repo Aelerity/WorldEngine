@@ -280,6 +280,13 @@ namespace WorldEngine.Core.Import
                 var interchangeLinks = new HashSet<string>(selected.Where(IsLink).Select(SourceId), StringComparer.Ordinal);
                 var widths = catalogue.Types.GroupBy(t => t.PrefabId, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.First().WidthMeters, StringComparer.Ordinal);
+                var rampWays = planned.Where(r => facts[SourceId(r.Way)].Highway && IsLink(r.Way)).ToDictionary(r => SourceId(r.Way), r => r.Way, StringComparer.Ordinal);
+                RoadPoint[] RampCourse(RoadSubmission s) => !rampWays.TryGetValue(s.SourceId, out var way) ? Array.Empty<RoadPoint>()
+                    : way.OrderedNodeIds.Select(id =>
+                    {
+                        var p = context.RealToCS2(mapped.GetNode(id).Coordinate);
+                        return new RoadPoint(p.X, p.Z);
+                    }).ToArray();
                 var forkSources = new Lazy<Dictionary<string, Cs2HorizontalCoordinate>>(() => graph.Nodes.ToDictionary(n => n.StableId,
                     n => context.LocalToCS2(n.Coordinate), StringComparer.Ordinal));
                 OutsideConnectionRule? connections = ConnectionRule(request, planned);
@@ -505,7 +512,7 @@ namespace WorldEngine.Core.Import
                             highwayRamp: s => facts.TryGetValue(s.SourceId, out var f) && f.Highway && f.Link,
                             keepForStems: s => facts.TryGetValue(s.SourceId, out var f) && f.Highway
                                 && (viaWays.Contains(s.SourceId) || restrictedJunctions.Contains(s.StartEndpoint) || restrictedJunctions.Contains(s.EndEndpoint)),
-                            surfaceStreet: SurfaceStreets.IsBlock, causeways: causeways, forkWithinSource: (id, point) =>
+                            surfaceStreet: SurfaceStreets.IsBlock, causeways: causeways, rampCourse: RampCourse, forkWithinSource: (id, point) =>
                                 !forkSources.Value.TryGetValue(id, out var mappedNode)
                                 || StreetScores.Distance(point, new RoadPoint(mappedNode.X, mappedNode.Z)) <= StreetScores.MaximumEndMove);
                     using (PlanTiming.Time(Feature, "short dead ends" + passName))

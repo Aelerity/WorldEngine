@@ -136,11 +136,12 @@ namespace WorldEngine.Core.Import
             foreach (string note in upgradeNotes) layers.Note(Layer.RoadUpgrades, note);
 
             // Ground paint: land cover and land use, nothing on water; fields cut along the planned roads, paths and rail, slopes from the terrain.
-            // The place's own rain and warmth correct the climate zone for the ground and the trees; without them the zone stands as mapped.
-            ClimatePlan? rain = climatePlan == null ? null : await climatePlan.ConfigureAwait(false);
+            // Share the same observations even if a provider fails. Load inside a Layer boundary.
+            ClimatePlan? rain = await climatePlan.ConfigureAwait(false);
+            var biome = new Lazy<Task<Trees.Biome>>(() => Trees.Biome.ReadAsync(request, context, source, progress, rain, token));
             var groundNotes = new List<string>();
             GroundPlan? ground = await layers.PlanAsync(Layer.Ground, entries => GroundLayer.PlanAsync(request, context, source, progress, entries, token, waterPlan, groundNotes, terrain,
-                (roads?.Submissions ?? Enumerable.Empty<RoadSubmission>()).Concat(paths?.Network.Submissions ?? Enumerable.Empty<RoadSubmission>()).Concat(rail?.Tracks.Submissions ?? Enumerable.Empty<RoadSubmission>()), rain)).ConfigureAwait(false);
+                (roads?.Submissions ?? Enumerable.Empty<RoadSubmission>()).Concat(paths?.Network.Submissions ?? Enumerable.Empty<RoadSubmission>()).Concat(rail?.Tracks.Submissions ?? Enumerable.Empty<RoadSubmission>()), biome.Value)).ConfigureAwait(false);
             foreach (string note in groundNotes) layers.Note(Layer.Ground, note);
 
             var fenceNotes = new List<string>();
@@ -179,7 +180,7 @@ namespace WorldEngine.Core.Import
                     keepClear.Add(Trees.KeepClear.Corridors("roundabouts", roundabouts.Roundabouts.Select(r =>
                         ((IReadOnlyList<Cs2HorizontalCoordinate>)new[] { new Cs2HorizontalCoordinate(r.Position.X, r.Position.Z), new Cs2HorizontalCoordinate(r.Position.X, r.Position.Z) },
                             r.RadiusMetres + 8d))));
-                return TreesLayer.PlanAsync(request, context, source, progress, entries, keepClear, token, terrain, treeNotes, rain, streetTrees);
+                return TreesLayer.PlanAsync(request, context, source, progress, entries, keepClear, token, terrain, treeNotes, biome.Value, streetTrees);
             }).ConfigureAwait(false);
             foreach (string note in treeNotes) layers.Note(Layer.Trees, note);
 

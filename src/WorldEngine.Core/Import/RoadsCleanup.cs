@@ -161,6 +161,7 @@ namespace WorldEngine.Core.Import
                 progress?.Report("Roads: merged " + touching.ToString(CultureInfo.InvariantCulture) + " pairs of junctions whose roads' surfaces ran into each other");
             }
 
+            if (catalogue.MedianTrialWays.Count != 0) network.FitMedianCrossings();
             network.UpdateReport(report);
             progress?.Report("Roads: clean-up merged " + merges.ToString(CultureInfo.InvariantCulture) + " junctions, absorbed "
                 + absorbed.ToString(CultureInfo.InvariantCulture) + " short pieces, left out " + network.LeftOutAlongside.ToString(CultureInfo.InvariantCulture)
@@ -368,6 +369,15 @@ namespace WorldEngine.Core.Import
                     if (MergeRefusals != null) CountRefusal(piece, a, b, tooShort);
                     if (a.Degree < 3 || b.Degree < 3 || (a.OnBoundary && b.OnBoundary)) continue;
                     if (!tooShort && !WithinFootprint(piece, a, b)) continue;
+                    // A marginally short cross street must not pinch both carriageways
+                    // into one node here and let them spring apart again on the next block.
+                    if (tooShort && CrossesDividedRoad(piece, a, b) && SpansMedian(piece, a, b)
+                        && FitShortConnector(piece, a, b, keepLaneCapacity: true, balance: true))
+                    {
+                        Note(piece, "its short median crossing was lengthened equally at both ends to keep the carriageways separate");
+                        foreach (Piece other in a.Pieces.Concat(b.Pieces).Distinct()) pending.Push(other);
+                        continue;
+                    }
                     // Fit a short street that carries a restriction before it disappears
                     // along with the only buildable connector at its other end.
                     if (tooShort && !IsHighway(piece) && _viaWays?.Contains(piece.Road.SourceId) == true
@@ -476,6 +486,31 @@ namespace WorldEngine.Core.Import
             private static bool CrossesDividedRoad(Piece connector, Node a, Node b) =>
                 a.Pieces.Any(p => p != connector && p.Type.OneWay && p.Road.Name.Length != 0 && p.Road.Name != connector.Road.Name
                     && b.Pieces.Any(q => q != connector && q.Type.OneWay && q.Road.Name == p.Road.Name));
+
+            private bool SpansMedian(Piece link, Node a, Node b)
+            {
+                // Only a through carriageway on each side, in opposite directions.
+                // Leave forks, ramps, divided highways and very narrow medians to their existing rules.
+                // Grading includes every trunk road, even when the pairing pass did not
+                // mark it as a divided highway (Pali Highway in Honolulu).
+                if (a.Pieces.Concat(b.Pieces).Any(p => p.Interchange || Facts(p) is { Class: <= RoadClass.Trunk } or { Link: true })) return false;
+                foreach (Piece p in a.Pieces)
+                {
+                    if (p == link || !p.Type.OneWay || p.Road.Name.Length == 0 || p.Road.Name == link.Road.Name
+                        || p.StartId != a.Id || !Through(p, a)) continue;
+                    foreach (Piece q in b.Pieces)
+                        if (q != link && q.Type.OneWay && q.StartId == b.Id && q.Road.Name == p.Road.Name
+                            && Through(q, b) && AngleDegrees(Leaving(p, a.Id), Leaving(q, b.Id)) >= 150
+                            && Minimum(link, link.Type) >= (p.Type.WidthMeters + q.Type.WidthMeters) / 2)
+                            return true;
+                }
+                return false;
+
+                bool Through(Piece outgoing, Node node) =>
+                    Math.Abs(AngleDegrees(Leaving(outgoing, node.Id), Leaving(link, node.Id)) - 90) <= 30
+                    && node.Pieces.Any(r => r != link && r != outgoing && r.Type.OneWay && r.EndId == node.Id
+                        && r.Road.Name == outgoing.Road.Name && AngleDegrees(Leaving(r, node.Id), Leaving(outgoing, node.Id)) >= 150);
+            }
 
             private bool CanMergeArms(Piece connector, Node a, Node b)
             {

@@ -69,11 +69,11 @@ Source code: https://github.com/Aelerity/WorldEngine</LongDescription>
   <Screenshot Value='' />
   <Tag Value='' />
   <ForumLink Value='' />
-  <ModVersion Value='0.9.0-beta.7' />
+  <ModVersion Value='0.9.0-beta.8' />
   <GameVersion Value='1.7.*' />
   <Dependency Id='' />
   <RequiredDLC Value='' />
-  <ChangeLog Value='- Divided streets become one road with a median, instead of two carriageways pinched together at junctions. Highways stay divided.&#10;- Side-by-side raised roads merge into one deck instead of overlapping.&#10;- Roads mapped inside buildings above the ground, such as bus terminal floors, are built raised instead of as tunnels. Nearby streets no longer sink into deep cuts.&#10;- One unreadable built-up area no longer removes every fence on the map. Only fences near it are left out.' />
+  <ChangeLog Value='- Desert ground and plants only where a place is really dry. Coastal Southern California, such as Long Beach, gets normal ground with dry patches.&#10;- Parks get open lawns with spaced trees instead of dense woods.&#10;- Divided streets stay two separate roads across short blocks. Shallow freeway ramps join more smoothly, and short missing pieces of railway are reconnected.&#10;- Parking lots (trial): each aisle gets its own width, so lots with a wide road through them fill with spaces. Up to 280 lots and 96,000 spaces.&#10;- Generate can start from the main menu, and the Go to box uses the game&apos;s own text field.' />
   <ExternalLink Type='github' Url='https://github.com/Aelerity/WorldEngine' />
   <AccessLevel Value='Public' />
 </Publish>

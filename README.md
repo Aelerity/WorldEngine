@@ -6,7 +6,7 @@ Generate; the mod downloads open map data for that place and builds its
 terrain, water, roads and street names, paths, rail and tram tracks, trees,
 ground paint, fences and hedges, and natural resources as well as the game allows.
 
-This is a beta, version 0.9.0-beta.7. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
+This is a beta, version 0.9.0-beta.8. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
 before you rely on a result.
 
 ## What you need
@@ -20,7 +20,8 @@ No other mod is needed.
 
 ## Generate a place
 
-1. Start the Map Editor with a new map.
+1. Start the Map Editor with a new map, or stay on the main menu. From the main
+   menu, **Generate** opens a new map in the editor and starts there.
 2. Press the **World Engine** button near the top right of the screen to open
    the panel.
 3. In the box that says "Place name or coordinates", type a place name, or a

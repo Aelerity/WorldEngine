@@ -849,6 +849,34 @@ namespace WorldEngine.Core.Import
 
                 // The centreline: each sample of a, halfway to the nearest point of b's stretch.
                 var bPoints = b.Points.GetRange(b.NodeSamples[bStart], b.NodeSamples[bEnd] - b.NodeSamples[bStart] + 1);
+                // A class change or deck approach can split a continuous divided street
+                // into separate pairing runs. Do not squeeze a single run into the median
+                // if both carriageways carry on at both ends and already fit side by side.
+                if (!_raised && ends.Count == 4 && corridor.All(p => p.Facts?.Highway == false)
+                    && ContinuesBeyond(a.Pieces[aStart], true) && ContinuesBeyond(a.Pieces[aEnd - 1], false)
+                    && ContinuesBeyond(b.Pieces[bStart], true) && ContinuesBeyond(b.Pieces[bEnd - 1], false))
+                {
+                    var aPoints = a.Points.GetRange(a.NodeSamples[aStart], a.NodeSamples[aEnd] - a.NodeSamples[aStart] + 1);
+                    double clearance = (a.Pieces.Skip(aStart).Take(aEnd - aStart).Max(p => p.Choice.Best.WidthMeters)
+                        + b.Pieces.Skip(bStart).Take(bEnd - bStart).Max(p => p.Choice.Best.WidthMeters)) / 2;
+                    if (aPoints.All(p => Distance(p, NearestPoint(bPoints, p)) >= clearance)
+                        && bPoints.All(p => Distance(p, NearestPoint(aPoints, p)) >= clearance))
+                    {
+                        KeepCarriageways.UnionWith(corridor.Select(p => p.Road.SourceId));
+                        return "both carriageways continue beyond this stretch and fit side by side";
+                    }
+                }
+
+                bool ContinuesBeyond(Piece edge, bool start)
+                {
+                    string id = start ? edge.StartId : edge.EndId;
+                    return edge.Road.Name.Length > 0 && _nodes[id].Any(p => !p.Removed && !corridor.Contains(p)
+                        && p.Choice.Best.OneWay && p.Facts is { Link: false, Highway: false }
+                        && p.Road.Name == edge.Road.Name
+                        && (start ? p.EndId == id && Dot(p.EndDirection, edge.StartDirection) >= Cos
+                            : p.StartId == id && Dot(edge.EndDirection, p.StartDirection) >= Cos));
+                }
+
                 var line = new List<RoadPoint>();
                 var linePiece = new List<Piece>();
                 // (Raised: the merged deck covers both decks' outer edges, so a wider deck stays nearer.)
