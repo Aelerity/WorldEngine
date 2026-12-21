@@ -66,6 +66,7 @@ namespace WorldEngine.Mod.Import
         private readonly List<Layer> _applied = new List<Layer>();
         /// <summary>The selected Layers that could not be planned or failed on the map; the panel names them (ticket #85).</summary>
         private readonly List<LayerProblem> _problems = new List<LayerProblem>();
+        private volatile int _planningRoadCount;
         private volatile string _latestProgress = string.Empty;
         private EntityQuery _existingEdges;
         private EntityQuery _existingTrees;
@@ -104,8 +105,8 @@ namespace WorldEngine.Mod.Import
             // The whole panel as one JSON string (PanelView.ToJson), pushed when it changes.
             AddBinding(_panelJson = new ValueBinding<string>(WorldEnginePanelSystem.BindingGroup, "panel", string.Empty));
             // The place and Scale the next Import, the place check and Go to use. Typed coordinates have no name.
-            AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "setLatitude", text => { _panel.Latitude = text ?? string.Empty; _panel.PlaceName = string.Empty; }));
-            AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "setLongitude", text => { _panel.Longitude = text ?? string.Empty; _panel.PlaceName = string.Empty; }));
+            AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "setLatitude", text => PanelModel.EditCoordinates(_panel, text ?? string.Empty, _panel.Longitude)));
+            AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "setLongitude", text => PanelModel.EditCoordinates(_panel, _panel.Latitude, text ?? string.Empty)));
             // A place picked from the search: "latitude|longitude|name".
             AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "setPlace", SetPlace));
             AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "scaleDown", () => StepScale(-1)));
@@ -320,6 +321,8 @@ namespace WorldEngine.Mod.Import
                         StartPlanning(_request!, _cancel.Token);
                     }
                     if (!_cancel!.IsCancellationRequested) ShowProgress(_latestProgress);
+                    if (_panel.Work == null && _planningRoadCount > 0)
+                        _panel.Work = WorkUnits.FromRoadCount(_planningRoadCount, _request!.Scale, _request.MapSizeMetres);
                     if (!_planning!.IsCompleted) return;
                     if (_planning.IsCanceled || _planning.Exception?.GetBaseException() is OperationCanceledException)
                     {
@@ -595,6 +598,8 @@ namespace WorldEngine.Mod.Import
             base.OnGameLoadingComplete(purpose, mode);
             _startOnNextUpdate = _loadingNewMap && mode == Game.GameMode.Editor
                 && purpose == Colossal.Serialization.Entities.Purpose.NewMap;
+            // A Generate from the main menu carries its choice through the fresh editor load.
+            if (_editorMap && !_startOnNextUpdate) _panel.LeftHandTraffic = CityConfig.leftHandTraffic;
             _loadingNewMap = false;
         }
 
@@ -778,6 +783,7 @@ namespace WorldEngine.Mod.Import
                 {
                     DetailLevel = _detailLevel,
                     RoadClasses = _roadClasses,
+                    LeftHandTraffic = _panel.LeftHandTraffic,
                     ForceInvalidShape = _forceInvalidShape,
                     TreeDensity = _treeDensity,
                     PreviewMappedGroundPaint = _panel.MappedGroundPaint,
@@ -814,6 +820,7 @@ namespace WorldEngine.Mod.Import
             if (request.Includes(Layer.Roads)) StartRoadBuilderProbe();
             _request = request;
             _cancel = new CancellationTokenSource();
+            _planningRoadCount = 0;
             _latestProgress = PanelTexts.StartingProgress;
             _panel.Progress = _latestProgress;
             _panel.Step = ImportStep.Planning;
@@ -851,6 +858,7 @@ namespace WorldEngine.Mod.Import
                 catch (Exception ex) { ImportLog.Write("Fence prefabs are unavailable: " + ex.Message); }
             }
             string cacheFolder = _cacheFolder;
+            request.PlanningRoadCount = count => _planningRoadCount = count;
             var progress = new LatestProgress(this);
             _planning = Task.Run(async () =>
             {
@@ -921,6 +929,8 @@ namespace WorldEngine.Mod.Import
                 Mod.Log.Error("WorldEngine could not learn the step times: " + ex);
             }
             _panel.ConfirmingCancel = false;
+            // If Roads was empty or skipped, the map kept its original side.
+            if (end == ImportEnd.Finished && _editorMap) _panel.LeftHandTraffic = CityConfig.leftHandTraffic;
             _panel.End = end;
             _panel.EndDetail = detail;
             _panel.Refusal = ImportRefusal.None;

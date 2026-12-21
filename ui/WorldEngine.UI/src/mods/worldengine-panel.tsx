@@ -38,6 +38,7 @@ const setDetailLevel = bindTriggerWithArgs<[string]>(group, "setDetailLevel");
 const toggleForceInvalidShape = bindTrigger(group, "toggleForceInvalidShape");
 const toggleRecheckBuiltRoads = bindTrigger(group, "toggleRecheckBuiltRoads");
 const toggleDiagnosticTables = bindTrigger(group, "toggleDiagnosticTables");
+const toggleLeftHandTraffic = bindTrigger(group, "toggleLeftHandTraffic");
 const toggleParkingLots = bindTrigger(group, "toggleParkingLots");
 const toggleMappedGroundPaint = bindTrigger(group, "toggleMappedGroundPaint");
 const toggleRealSeaFloor = bindTrigger(group, "toggleRealSeaFloor");
@@ -62,7 +63,7 @@ interface PanelView {
     scaleLabel: string; scaleDown: Control; scaleUp: Control; widthLine: string;
     checkLine: string; suggestionLine: string; suggestionTooltip: string; useSuggestion: Control; scaleNote: string; estimateLine: string;
     layers: Control[]; layerGroups: LayerGroup[]; detailLevels: Control[];
-    forceInvalidShape: Control; recheckBuiltRoads: Control; diagnosticTables: Control; parkingLots: Control; mappedGroundPaint: Control; realSeaFloor: Control; roadBuilder: Control; roadBuilderNote: string;
+    forceInvalidShape: Control; recheckBuiltRoads: Control; diagnosticTables: Control; leftHandTraffic: Control; parkingLots: Control; mappedGroundPaint: Control; realSeaFloor: Control; roadBuilder: Control; roadBuilderNote: string;
     treeDensities: Control[]; smoothings: Control[]; roadClasses: Control[];
     import: Control; cancel: Control; cancelQuestion: string; confirmCancel: Control; keepImporting: Control;
     back: Control; importBlock: string; progress: string; clock: string;
@@ -308,6 +309,7 @@ export const WorldEnginePanel = ({ menu = false }: { menu?: boolean }) => {
             );
             case "mappedGroundPaint": return <div key={id}>{toggle(view.mappedGroundPaint, () => toggleMappedGroundPaint())}</div>;
             case "realSeaFloor": return <div key={id}>{toggle(view.realSeaFloor, () => toggleRealSeaFloor())}</div>;
+            case "leftHandTraffic": return <div key={id}>{toggle(view.leftHandTraffic, () => toggleLeftHandTraffic())}</div>;
             case "parkingLots": return <div key={id}>{toggle(view.parkingLots, () => toggleParkingLots())}</div>;
             case "developer": return (
                 <div key={id}>

@@ -860,6 +860,7 @@ namespace WorldEngine.Core.Import
                 foreach (Piece piece in ShortestFirst())
                 {
                     if (piece.Removed || piece.StartId == piece.EndId || piece.Length >= Minimum(piece, piece.Type)) continue;
+                    if (KeepShortTunnel(piece)) continue;
                     foreach (string end in new[] { piece.EndId, piece.StartId })
                     {
                         Node node = _nodes[end];
@@ -883,6 +884,41 @@ namespace WorldEngine.Core.Import
                     }
                 }
                 return (absorbed, merges);
+            }
+
+            // Absorbing a short underpass into a surface road loses its level. Keep
+            // both portals on the same route, with room for a ramp on each side.
+            private bool KeepShortTunnel(Piece piece)
+            {
+                if (Facts(piece) is not { Grade: true, Level: -1, Highway: false }
+                    || _viaWays?.Contains(piece.Road.SourceId) == true) return false;
+                double required = Minimum(piece, piece.Type) + 0.5;
+                if (required - piece.Length > StreetScores.MaximumEndMove) return false;
+                var approaches = new List<(Node Joint, Piece Road, double Reserve)>();
+                foreach (string id in new[] { piece.StartId, piece.EndId })
+                {
+                    Node joint = _nodes[id];
+                    if (joint.OnBoundary || joint.Degree != 2 || _restrictedJunctions?.Contains(id) == true) return false;
+                    Piece road = joint.Pieces[0] == piece ? joint.Pieces[1] : joint.Pieces[0];
+                    if (Facts(road) is not { Grade: false, Level: 0, Highway: false }
+                        || _viaWays?.Contains(road.Road.SourceId) == true || piece.Type.OneWay != road.Type.OneWay
+                        || piece.Type.OneWay && (road.StartId == id) == (piece.StartId == id)) return false;
+                    double grade = Math.Min(road.Type.MaxSlope ?? Bridges.GameSteepestGrade, Bridges.GameSteepestGrade);
+                    if (grade <= 0) return false;
+                    double reserve = Math.Max(Minimum(road, road.Type) + 0.5, Tunnels.DepthMetres / grade);
+                    if (road.Length < reserve) return false;
+                    approaches.Add((joint, road, reserve));
+                }
+                if (approaches[0].Road == approaches[1].Road) return false;
+                foreach (var approach in approaches)
+                {
+                    if (!TryMoveJoint(piece, approach.Road, approach.Joint, required - piece.Length, required,
+                        approach.Reserve, tolerance: 1, limitMove: true)) continue;
+                    Note(piece, "kept the short tunnel by moving a portal along its approach");
+                    Note(approach.Road, "its end moved along the approach to keep the mapped tunnel");
+                    return true;
+                }
+                return false;
             }
 
             private bool TryAbsorb(Piece piece, Piece neighbour, Node joint)
@@ -1240,11 +1276,11 @@ namespace WorldEngine.Core.Import
             // Moves the join of piece and neighbour <paramref name="need"/> metres along the neighbour:
             // the neighbour keeps its curve up to there exactly (split there), the piece takes the rest.
             // The refitted piece cuts the corner at the old join, so the move grows until it is long enough.
-            private bool TryMoveJoint(Piece piece, Piece neighbour, Node joint, double need, double required, double neighbourMinimum, double tolerance, bool highway)
+            private bool TryMoveJoint(Piece piece, Piece neighbour, Node joint, double need, double required, double neighbourMinimum, double tolerance, bool limitMove)
             {
                 for (int attempt = 0; attempt < 6; attempt++)
                 {
-                    if (neighbour.Length - need < neighbourMinimum || highway && need > StreetScores.MaximumEndMove) return false;
+                    if (neighbour.Length - need < neighbourMinimum || limitMove && need > StreetScores.MaximumEndMove) return false;
                     double got = TryMoveJointOnce(piece, neighbour, joint, need, tolerance, commit: false);
                     if (got < 0) return false;
                     if (got >= required) return TryMoveJointOnce(piece, neighbour, joint, need, tolerance, commit: true) >= 0;

@@ -1,5 +1,25 @@
 # Change log
 
+## 0.9.0-beta.9
+
+### Roads
+
+- Countries that drive on the left, such as the United Kingdom, Japan, Australia and New Zealand, get left-hand traffic. The side follows the map centre, and you can change it under **Advanced → Roads** before you generate. Choose the same side in **New Game**, or the game reverses one-way streets.
+- Roads that crossed each other without a junction are bent apart where there is room. In Istanbul, such crossings went from 48 to 10, and in Auckland from 35 to 6.
+- Short mapped underpasses can use a steeper ramp, so they are built as tunnels instead of at street level.
+- Divided streets stay two roads where another branch of the street runs between them.
+- Paths beside a road are no longer left out as its sidewalk only because the road was moved.
+
+### Panel
+
+- The first step shows what it is working on, and the time estimate appears within the first minute.
+- Fences download while the roads are planned, so the first step finishes sooner.
+
+### Known limits
+
+- Some roads still cross without a junction, and junctions in crowded places can be tight.
+- The progress bar moves slowly during the first step.
+
 ## 0.9.0-beta.8
 
 ### Ground and trees

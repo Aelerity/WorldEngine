@@ -17,6 +17,7 @@ namespace WorldEngine.Core.Tests
         public static async Task<int> Run()
         {
             int checks = 0;
+            checks += await AThirdBranchInsideTheMedianStaysSeparate();
             checks += await ADividedAvenueBecomesOneRoadWithItsJunctions();
             checks += await AClassChangeDoesNotPinchOneBlock();
             checks += await AMotorwayWithAWideMedianStaysTwoRoads();
@@ -30,6 +31,21 @@ namespace WorldEngine.Core.Tests
 
         private static (string, string)[] OneWay(string highway, string name) =>
             new[] { ("highway", highway), ("oneway", "yes"), ("name", name) };
+
+        private static async Task<int> AThirdBranchInsideTheMedianStaysSeparate()
+        {
+            var avenue = OneWay("primary", "Avenue");
+            var osm = new SyntheticOsm()
+                .Node(1, -400, -8).Node(2, -200, -8).Node(3, 0, -8).Node(4, 200, -8).Node(5, 400, -8)
+                .Node(6, 400, 8).Node(7, -400, 8).Node(8, -60, 2).Node(9, 75, 2).Node(10, 0, -200)
+                .Way(10, avenue, 1, 2, 3, 4, 5).Way(11, avenue, 6, 7)
+                .Way(12, OneWay("tertiary", "Avenue"), 2, 8, 9, 4)
+                .Way(13, "tertiary", 3, 10);
+            (RoadsPlan? plan, LayerReport report) = await osm.PlanAsync();
+            Check(plan!.Submissions.Where(s => s.Name == "Avenue").Select(s => s.SourceId).Distinct().Count() == 3,
+                "a fork inside the median is not merged across its own side street: " + Describe(report));
+            return 1;
+        }
 
         private static async Task<int> AClassChangeDoesNotPinchOneBlock()
         {

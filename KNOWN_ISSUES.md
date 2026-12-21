@@ -1,6 +1,6 @@
 # Known issues
 
-These are the limits of World Engine 0.9.0-beta.8 that you will meet. The
+These are the limits of World Engine 0.9.0-beta.9 that you will meet. The
 numbers come from measured runs on the places named; other places will differ,
 and none of them is a promise.
 
@@ -73,8 +73,17 @@ The trial starts with the largest mapped lots. It builds up to 280 lots and
 each mapped surface lot and explains why any were left out. Trees can stand on
 the lot's pavement.
 
+## Choose the same traffic side in New Game
+
+The traffic side follows the map centre. Near borders and coasts it can be
+wrong, so check **Left-hand traffic** under **Advanced → Roads** before you
+generate. When you start a city on the map, choose the same side in **New
+Game**. With the other side, the game reverses the mapped one-way streets.
+
 ## Other limits
 
+- Some roads still cross each other without a junction, and junctions in
+  crowded places can be tight. The Import report names the crossings.
 - Maps built with "Use Road Builder roads" need Road Builder and World Engine to
   load. The option is off by default.
 - The place name search needs its server; when it is unavailable, type

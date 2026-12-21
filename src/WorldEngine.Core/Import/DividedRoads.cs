@@ -847,6 +847,32 @@ namespace WorldEngine.Core.Import
                     if (!_raised && !ends.Contains(id) && _nodes[id].Any(p => !corridor.Contains(p) && p.Facts != null && p.Facts.Link && p.Facts.Class <= RoadClass.Trunk)) return "a ramp leaves mid-run";
                 }
 
+                // A one-way street can fork around a parallel branch. Merging
+                // across the inner branch would pull the outer side streets through it.
+                if (!_raised && corridor.All(p => p.Facts?.Highway == false))
+                {
+                    foreach (Piece arm in members.SelectMany(id => _nodes[id]).Distinct())
+                    {
+                        if (corridor.Contains(arm) || !arm.Eligible || arm.Removed || arm.Road.Name.Length == 0
+                            || arm.Road.Name != a.Pieces[aStart].Road.Name || arm.Chain == null) continue;
+                        var path = arm.Chain.Points.GetRange(arm.Chain.NodeSamples[arm.ChainIndex],
+                            arm.Chain.NodeSamples[arm.ChainIndex + 1] - arm.Chain.NodeSamples[arm.ChainIndex] + 1).ToArray();
+                        if (Between(a, aStart, aEnd, b, bStart, bEnd) || Between(b, bStart, bEnd, a, aStart, aEnd))
+                            return "another branch of the street runs between them";
+
+                        bool Between(Chain side, int from, int to, Chain other, int first, int last)
+                        {
+                            var opposite = other.Points.GetRange(other.NodeSamples[first], other.NodeSamples[last] - other.NodeSamples[first] + 1);
+                            for (int i = from + 1; i < to; i++)
+                            {
+                                RoadPoint at = side.Node(i);
+                                if (Crosses(path, new[] { at, NearestPoint(opposite, at) })) return true;
+                            }
+                            return false;
+                        }
+                    }
+                }
+
                 // The centreline: each sample of a, halfway to the nearest point of b's stretch.
                 var bPoints = b.Points.GetRange(b.NodeSamples[bStart], b.NodeSamples[bEnd] - b.NodeSamples[bStart] + 1);
                 // A class change or deck approach can split a continuous divided street
