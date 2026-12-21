@@ -71,7 +71,6 @@ namespace WorldEngine.Core.Import
     {
         private const string Contract = "osm-fences-and-blocks/2";
         internal const string MissingTileNote = "Missing fence and hedge data in tile ";
-        private static readonly Uri NorthAmericaMirror = new Uri("https://ovp.dresel.systems/api-na/interpreter");
         private static readonly string[] BuiltUpUses = { "residential", "commercial", "retail", "industrial", "garages" };
         private static readonly ProviderDescriptor Descriptor = new ProviderDescriptor(
             new ProviderId("openstreetmap"), new DatasetId("osm-fences-and-blocks"), OpenStreetMapTransportProvider.DatasetVersion,
@@ -98,7 +97,6 @@ namespace WorldEngine.Core.Import
             var ways = data.Ways;
             var relations = data.Relations;
             Uri[] endpoints = OverpassEndpointPool.Resolve(OpenStreetMapTransportProvider.DefaultEndpoint, OpenStreetMapTransportProvider.DefaultEndpoint);
-            Uri[] northAmericaEndpoints = endpoints.Take(1).Append(NorthAmericaMirror).Concat(endpoints.Skip(1)).ToArray();
             GeographicEnvelope envelope = context.ProviderQueryEnvelope;
             int across = Math.Max(1, Math.Min(4, (int)Math.Ceiling(request.RealWorldWidthMetres / 8000d)));
             int received = 0;
@@ -124,10 +122,7 @@ namespace WorldEngine.Core.Import
                 try
                 {
                     downloadDeadline.Token.ThrowIfCancellationRequested();
-                    // The regional server responds with empty XML outside its extract. Use it only for tiles inside the
-                    // contiguous United States' bounding box, well within its North American coverage.
-                    bool coveredByMirror = south >= 24d && north <= 50d && west >= -126d && east <= -65d;
-                    var fetch = new DownloadRequestSpec(identity, coveredByMirror ? northAmericaEndpoints : endpoints,
+                    var fetch = new DownloadRequestSpec(identity, endpoints,
                         server => StreetTrees.Post(server, query)) { Budget = budget };
                     SourceResponse response = await source.FetchAsync(fetch, downloadDeadline.Token).ConfigureAwait(false);
                     if (!response.Succeeded) throw new IOException(response.Failure);

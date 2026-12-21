@@ -13,6 +13,7 @@ using WorldEngine.Core.Providers.Core;
 using WorldEngine.Core.Providers.Credentials;
 using WorldEngine.Core.Providers.Health;
 using WorldEngine.Core.Providers.Networking;
+using WorldEngine.Core.Providers.OSM;
 using WorldEngine.Core.Providers.RateLimiting;
 
 namespace WorldEngine.Core.Import
@@ -78,6 +79,8 @@ namespace WorldEngine.Core.Import
     /// </summary>
     public sealed class DownloadedSourceData : ISourceData, IDisposable
     {
+        public OverpassServer Server { get; set; } = OverpassServer.Main;
+        public string CacheFolder => _cache.Root;
         private readonly HttpClient _http;
         private readonly ContentAddressedCache _cache;
         private readonly DownloadManager _downloads;
@@ -118,6 +121,9 @@ namespace WorldEngine.Core.Import
 
         public async Task<SourceResponse> FetchAsync(DownloadRequestSpec request, CancellationToken token)
         {
+            OverpassServer server = Server;
+            bool outside = OverpassEndpointPool.OutsideRegion(request, server);
+            request = OverpassEndpointPool.Select(request, server);
             var timer = Stopwatch.StartNew();
             string name = Name(request);
             CacheLookupResult exact = await _cache.TryGetAsync(request.Identity, token).ConfigureAwait(false);
@@ -127,7 +133,7 @@ namespace WorldEngine.Core.Import
             {
                 DateTime saved = sameArea?.SavedUtc ?? File.GetLastWriteTimeUtc(same.MetadataPath);
                 string from = "from the cache" + (exact.Hit ? string.Empty : ", same area and query");
-                if (!RefreshOldAnswers || !Changes(request.Identity) || DateTime.UtcNow - saved <= RefreshAfter)
+                if (outside || !RefreshOldAnswers || !Changes(request.Identity) || DateTime.UtcNow - saved <= RefreshAfter)
                 {
                     Log("download " + name + ": " + from + " (" + DownloadAttempt.Megabytes(same.ContentLength) + ", " + DownloadAttempt.Seconds(timer.Elapsed) + ")");
                     return SourceResponse.Content(() => _cache.OpenRead(same));
@@ -146,6 +152,8 @@ namespace WorldEngine.Core.Import
                 return SourceResponse.Content(() => _cache.OpenRead(containing));
             }
 
+            if (outside)
+                return SourceResponse.Failed(null, "Outside regional coverage. Choose a global Overpass server in Options.");
             AcquisitionResult result = await _downloads.AcquireAsync(request, token).ConfigureAwait(false);
             if (result.Success && result.CacheEntry != null)
             {
@@ -269,7 +277,7 @@ namespace WorldEngine.Core.Import
         public RecordedSourceData(string recordingFolder, bool allowSameArea = false)
         {
             if (!Directory.Exists(recordingFolder)) throw new DirectoryNotFoundException("No recording at " + recordingFolder);
-            _cache = new ContentAddressedCache(recordingFolder);
+            _cache = new ContentAddressedCache(recordingFolder) { TrackUsage = false };
             _allowSameArea = allowSameArea;
         }
 

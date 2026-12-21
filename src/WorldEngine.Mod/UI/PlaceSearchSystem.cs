@@ -100,7 +100,11 @@ namespace WorldEngine.Mod.UI
             _results.Update(string.Empty);
             _message.Update(PanelTexts.Searching);
             _busy.Update(true);
-            _search = Task.Run(() => PlaceSearch.SearchAsync(query, source, CancellationToken.None));
+            _search = Task.Run(async () =>
+            {
+                using (Mod.Retention.Begin(source.CacheFolder))
+                    return await PlaceSearch.SearchAsync(query, source, CancellationToken.None).ConfigureAwait(false);
+            });
         }
 
         private static string Format(PlaceSearchOutcome outcome)

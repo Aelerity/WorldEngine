@@ -864,7 +864,8 @@ namespace WorldEngine.Mod.Import
             {
                 // Every download attempt (server, outcome, duration) goes to the progress log. Windows'
                 // own HTTP stack speaks TLS 1.3, which overpass-api.de requires and the game's does not.
-                using (var source = new DownloadedSourceData(cacheFolder, Network.WindowsHttpHandler.CreateOrManaged(ImportLog.Write), ImportLog.Write))
+                using (Mod.Retention.Begin(cacheFolder))
+                using (var source = new DownloadedSourceData(cacheFolder, Network.WindowsHttpHandler.CreateOrManaged(ImportLog.Write), ImportLog.Write) { Server = Mod.Settings.Server })
                     return await ImportPlanner.PlanAsync(request, source, progress, token).ConfigureAwait(false);
             }, token);
         }

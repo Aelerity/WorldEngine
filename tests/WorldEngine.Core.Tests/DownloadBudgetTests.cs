@@ -64,7 +64,7 @@ namespace WorldEngine.Core.Tests
             string reasons = string.Join(" | ", roads.Entries.Select(e => e.Outcome + " " + e.Feature + ": " + e.Reason));
             string[] overpassHosts = network.Hosts.Where(h => h != TilesHost).Distinct().ToArray();
             Check(seconds < 6, "a hanging road download ends within its 3 s budget plus the tiles (" + S(seconds) + ")");
-            Check(overpassHosts.Length >= 3, "several Overpass servers get a try inside the budget: " + string.Join(", ", network.Hosts));
+            Check(overpassHosts.Length == 1, "only the selected Overpass server is tried inside the budget: " + string.Join(", ", network.Hosts));
             Check(network.Hosts.Contains(TilesHost), "the map tiles are tried after the budget");
             Check(roads.Entries.Any(e => e.Outcome == Outcome.Skipped && e.Reason.Contains("within 3 s") && e.Reason.Contains("map tile")),
                 "the report says no road server answered within the budget and the tiles failed too: " + reasons);
