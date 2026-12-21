@@ -25,7 +25,7 @@ namespace WorldEngine.Core.Tests
             checks += await CancelPropagatesAsACancel();
             checks += await AProvidersOwnCancellationFailsOnlyItsLayer();
             checks += await APreviouslyImportedPlacePlansWithoutTheNetwork();
-            checks += await OpenStreetMapDownloadsTrySeveralServers();
+            checks += await BusyOverpassRetriesStayOnOneServer();
             checks += TheReportReadsBackFromJson();
             Console.WriteLine("Best-effort Import tests: PASS (" + checks + " checks)");
             return checks;
@@ -188,17 +188,15 @@ namespace WorldEngine.Core.Tests
             return 2;
         }
 
-        private static async Task<int> OpenStreetMapDownloadsTrySeveralServers()
+        private static async Task<int> BusyOverpassRetriesStayOnOneServer()
         {
-            // Every Overpass server answers "busy": the download moves on to the next server
-            // instead of asking the same one again.
             var context = Geometry.MapCoordinateContext.CreateSquare(new Geodesy.Wgs84Coordinate(TestPlaces.Davis.Latitude, TestPlaces.Davis.Longitude), 2000d);
             var request = new Providers.OSM.OpenStreetMapTransportProvider().Plan(context, "2026-11-11").Slices[0].Request;
             var network = new BusyNetwork();
             string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "worldengine-overpass-" + Guid.NewGuid().ToString("N"));
             try
             {
-                using (var downloads = new DownloadedSourceData(folder, network))
+                using (var downloads = new DownloadedSourceData(folder, network) { Server = Providers.OSM.OverpassServer.PrivateCoffee })
                 {
                     SourceResponse response = await downloads.FetchAsync(request, CancellationToken.None);
                     Check(!response.Succeeded, "every server is busy, so the download fails");
@@ -210,8 +208,8 @@ namespace WorldEngine.Core.Tests
             }
 
             var hosts = network.Requests.Select(r => r.RequestUri!.Host).ToList();
-            Check(hosts.Distinct().Count() >= 3, "the download tries at least three Overpass servers: " + string.Join(", ", hosts));
-            Check(hosts.Take(hosts.Distinct().Count()).Distinct().Count() == hosts.Distinct().Count(), "no server is asked twice before every server was asked once: " + string.Join(", ", hosts));
+            Check(hosts.Count > 1, "a busy server gets a retry");
+            Check(hosts.Distinct().Single() == "overpass.private.coffee", "no automatic fallback: " + string.Join(", ", hosts));
             Check(network.Requests.All(r => r.RequestUri!.Scheme == "https"), "every server is reached over HTTPS");
             Check(network.Requests.All(r => r.Headers.All(h => h.Key == "Accept" || h.Key == "User-Agent")
                 && r.Headers.UserAgent.ToString().IndexOf('@') < 0), "requests carry no personal information, only a generic client name");

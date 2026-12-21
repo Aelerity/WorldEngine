@@ -87,7 +87,8 @@ namespace WorldEngine.Mod.Import
             string cacheFolder = _cacheFolder, query = answer.Query;
             _goToSearch = Task.Run(async () =>
             {
-                using (var source = new DownloadedSourceData(cacheFolder, Network.WindowsHttpHandler.CreateOrManaged(ImportLog.Write), ImportLog.Write))
+                using (Mod.Retention.Begin(cacheFolder))
+                using (var source = new DownloadedSourceData(cacheFolder, Network.WindowsHttpHandler.CreateOrManaged(ImportLog.Write), ImportLog.Write) { Server = Mod.Settings.Server })
                     return await places.SearchAsync(query, source, token).ConfigureAwait(false);
             }, token);
             _panel.GoToSearching = true;

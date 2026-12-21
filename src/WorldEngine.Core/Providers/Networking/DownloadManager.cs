@@ -19,6 +19,10 @@ namespace WorldEngine.Core.Providers.Networking
         private readonly Func<Uri,HttpRequestMessage>? _toServer;
         /// <summary>The servers that can answer this request, or empty when the factory picks the address itself.</summary>
         public System.Collections.Generic.IReadOnlyList<Uri> Servers{get;}=Array.Empty<Uri>();
+        internal DownloadRequestSpec WithServer(Uri server) =>
+            new DownloadRequestSpec(Identity, new[] { server }, _toServer ?? throw new InvalidOperationException())
+            { Budget = Budget, Watch = Watch };
+
         internal HttpRequestMessage Build(string? secret,int attempt,Uri? server=null){if(attempt<1)throw new ArgumentOutOfRangeException(nameof(attempt));var m=(server!=null&&_toServer!=null?_toServer(server):_factory(secret,attempt))??throw new InvalidOperationException("Request factory returned null.");if(m.RequestUri==null){m.Dispose();throw new InvalidOperationException("Request URI required.");}if(!AllowInsecureTransportForTests&&!string.Equals(m.RequestUri.Scheme,Uri.UriSchemeHttps,StringComparison.OrdinalIgnoreCase)){m.Dispose();throw new InvalidOperationException("Production provider requests require HTTPS.");}return m;}public override string ToString()=>Identity.CanonicalMetadata;
     }
     public sealed class AcquisitionResult

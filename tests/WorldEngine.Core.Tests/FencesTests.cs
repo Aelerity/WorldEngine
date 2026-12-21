@@ -140,7 +140,7 @@ namespace WorldEngine.Core.Tests
             public Task<SourceResponse> FetchAsync(DownloadRequestSpec request, CancellationToken token)
             {
                 Check(request.Identity.Provider.DatasetId.Value == "osm-fences-and-blocks", "the Layer uses the fence and block source");
-                Check(request.Servers.Count == 4 && request.Budget?.FirstBackoff != null, "tile downloads retry across the Overpass mirrors");
+                Check(request.Servers.Count == 1 && request.Budget?.FirstBackoff != null, "tile downloads retry on one Overpass server");
                 Fetches++;
                 if (Fetches == FailedTile)
                     return Task.FromResult(SourceResponse.Failed(System.Net.HttpStatusCode.ServiceUnavailable, "overpass-api.de HTTP 503"));

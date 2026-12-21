@@ -1,6 +1,9 @@
+using Colossal.IO.AssetDatabase;
 using Colossal.Logging;
 using Game;
 using Game.Modding;
+using Game.SceneFlow;
+using WorldEngine.Core.Providers.Caching;
 using WorldEngine.Mod.Import;
 using WorldEngine.Mod.UI;
 
@@ -16,9 +19,19 @@ namespace WorldEngine.Mod
             .GetLogger("WorldEngine")
             .SetShowsErrorsInUI(false);
 
+        internal static DownloadSettings Settings { get; private set; } = null!;
+        internal static CacheRetention Retention { get; private set; } = null!;
+        private DownloadLocale? _locale;
+
         public void OnLoad(UpdateSystem updateSystem)
         {
             Log.Info(typeof(Mod).Assembly.FullName + ", build " + Version);
+            Settings = new DownloadSettings(this);
+            Settings.RegisterInOptionsUI();
+            _locale = new DownloadLocale(Settings);
+            GameManager.instance.localizationManager.AddSource("en-US", _locale);
+            AssetDatabase.global.LoadSettings("WorldEngine", Settings, new DownloadSettings(this));
+            Retention = new CacheRetention(Settings.Capacity, message => Log.Warn(message));
             Bridge.RoadCullPatch.Apply();
             updateSystem.UpdateAt<WorldEnginePanelSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<ImportSystem>(SystemUpdatePhase.UIUpdate);
@@ -40,6 +53,8 @@ namespace WorldEngine.Mod
         public void OnDispose()
         {
             Log.Info(nameof(OnDispose));
+            Settings.UnregisterInOptionsUI();
+            if (_locale != null) GameManager.instance.localizationManager.RemoveSource("en-US", _locale);
             Bridge.RoadCullPatch.Remove();
         }
 

@@ -99,7 +99,8 @@ namespace WorldEngine.Mod.Import
             string cacheFolder = _cacheFolder;
             _check = Task.Run(async () =>
             {
-                using (var source = new DownloadedSourceData(cacheFolder, Network.WindowsHttpHandler.CreateOrManaged(ImportLog.Write), ImportLog.Write))
+                using (Mod.Retention.Begin(cacheFolder))
+                using (var source = new DownloadedSourceData(cacheFolder, Network.WindowsHttpHandler.CreateOrManaged(ImportLog.Write), ImportLog.Write) { Server = Mod.Settings.Server })
                     return await PlaceCheck.RunAsync(place, request, source, token).ConfigureAwait(false);
             }, token);
             _panel.Checking = true;

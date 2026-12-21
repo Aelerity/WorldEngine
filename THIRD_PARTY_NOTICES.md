@@ -273,13 +273,13 @@ player's computer, and credited in the panel's data credits
 - Downloaded by: `src/WorldEngine.Core/Providers/OSM/OpenStreetMapTransportProvider.cs`
   (roads, paths, rail and what is mapped on them) and
   `src/WorldEngine.Core/Import/StreetTrees.cs` (mapped street trees), from the
-  public Overpass API servers listed in
-  `src/WorldEngine.Core/Providers/OSM/OverpassEndpointPool.cs`
-  (overpass-api.de first); `src/WorldEngine.Core/Search/PlaceSearch.cs`
+  selected Overpass API server (overpass.private.coffee by default).
+  See `src/WorldEngine.Core/Providers/OSM/OverpassEndpointPool.cs`.
+- `src/WorldEngine.Core/Search/PlaceSearch.cs`
   (place search, Nominatim, https://nominatim.openstreetmap.org/, at most one
   request per second, with an identifying User-Agent).
-- Fence and hedge tiles in the contiguous United States can also use
-  [Overpass at dresel.systems](https://ovp.dresel.systems/) as a backup.
+- Players can select [Overpass at dresel.systems](https://ovp.dresel.systems/)
+  for queries in the contiguous United States.
   It serves OpenStreetMap data from [Geofabrik's North America extract](https://download.geofabrik.de/north-america.html).
 - Licence: Open Data Commons Open Database License (ODbL) 1.0,
   https://opendatacommons.org/licenses/odbl/1-0/; credited as

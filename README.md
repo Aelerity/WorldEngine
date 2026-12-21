@@ -18,6 +18,31 @@ before you rely on a result.
 
 No other mod is needed.
 
+## Download preferences
+
+Open **Options → World Engine → Downloads** before checking a place or starting an import.
+
+- **Overpass server** chooses who receives map bounds and feature queries. The
+  default is Private Coffee. You can also select overpass-api.de or the
+  dresel.systems North America extract for the contiguous US. A regional
+  choice describes data coverage, not where the server is hosted. For maps
+  outside the supported bounds (24–50° N, 126–65° W), select a global server.
+  Retries stay on the chosen server. Place names still go to Nominatim.
+  Elevation, OpenFreeMap tiles (including road fallback) and other providers
+  use their own services as listed in the data credits.
+- **Download cache limit (GiB)** sets a budget from 1 to 64 GiB, initially
+  4 GiB. The local database in `WorldEngine/cache` reuses existing request
+  records and stores identical responses once. After the last active search,
+  place check or import finishes reading downloads, it drops interrupted
+  transfers and unreferenced data first when over budget, then the least
+  recently used responses and their index records. Active work can temporarily
+  exceed the limit. A change takes effect at the next cleanup.
+
+Reusing a Florida tile keeps it recent. As you work in Washington, older
+Florida tiles can make room for new ones. The cache holds downloaded areas
+and queries, not entire states. Overlapping maps can still need new data.
+Eviction leaves saved maps and cities alone.
+
 ## Generate a place
 
 1. Start the Map Editor with a new map, or stay on the main menu. From the main

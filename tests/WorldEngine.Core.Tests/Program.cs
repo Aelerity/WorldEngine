@@ -587,6 +587,7 @@ namespace WorldEngine.Core.Tests
                 checks += await BestEffortImportTests.Run();
                 checks += await RoadSourcesTests.Run();
                 checks += await DownloadBudgetTests.Run();
+                checks += await CacheRetentionTests.Run();
                 checks += await OverpassServerTests.Run();
                 checks += await RetryBackoffTests.Run();
                 checks += await WindowsHttpTests.Run();
