@@ -735,10 +735,11 @@ namespace WorldEngine.Core.Transport
             foreach (IGrouping<long, T> group in values.GroupBy(id).OrderBy(x => x.Key))
             {
                 T first = group.First();
-                string expected = canonical(first);
+                // Only ways and nodes repeated at a section boundary need comparison.
+                string? expected = null;
                 foreach (T other in group.Skip(1))
                 {
-                    if (!StringComparer.Ordinal.Equals(expected, canonical(other))) throw new ArgumentException("Conflicting OSM " + label + " records share source ID " + group.Key.ToString(CultureInfo.InvariantCulture) + ".");
+                    if (!StringComparer.Ordinal.Equals(expected ??= canonical(first), canonical(other))) throw new ArgumentException("Conflicting OSM " + label + " records share source ID " + group.Key.ToString(CultureInfo.InvariantCulture) + ".");
                 }
                 result.Add(first);
             }

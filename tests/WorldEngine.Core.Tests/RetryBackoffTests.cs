@@ -37,6 +37,7 @@ namespace WorldEngine.Core.Tests
             checks += await ABusyServersRetryAfterIsHonouredWhileTheOthersAreAsked();
             checks += await AMirrorThatRejectsTheQueryDoesNotEndTheDownload();
             checks += await ASlowServerGetsALongerWaitOnTheNextTry();
+            checks += await RateLimitedFirstServerGetsARetry();
             checks += await AnErrorPageIsNotMapData();
             Console.WriteLine("Retry backoff tests: PASS (" + checks + " checks)");
             return checks;
@@ -203,6 +204,22 @@ namespace WorldEngine.Core.Tests
             Check(main.Length >= 2 && (main[1] - main[0]).TotalSeconds >= 60, "overpass-api.de is left alone for the 60 s its Retry-After asks: "
                 + string.Join(", ", asked.Select(a => a.Host + " " + S((a.At - asked[0].At).TotalSeconds))));
             Check(asked.Skip(1).TakeWhile(a => a.Host != "overpass-api.de").Count(a => a.Host == "overpass.private.coffee") >= 3, "the other busy server is asked meanwhile, after about 5, 10 and 20 s");
+            return 2;
+        }
+
+        private static async Task<int> RateLimitedFirstServerGetsARetry()
+        {
+            var times = new List<DateTimeOffset>();
+            Download? run = null;
+            run = new Download(req =>
+            {
+                if (req.RequestUri!.Host != "overpass-api.de") return Status(HttpStatusCode.BadGateway);
+                times.Add(run!.Clock.UtcNow);
+                return times.Count == 1 ? Status((HttpStatusCode)429, TimeSpan.FromSeconds(30)) : Ok();
+            });
+            var answer = await run.Acquire(RoadSpec(DownloadBudget.ForBusyServers(TimeSpan.FromMinutes(4), TimeSpan.FromSeconds(5))));
+            Check(answer.Success && times.Count == 2 && run.Network.Count <= 8, "fast mirror errors cannot consume every retry");
+            Check(times[1] - times[0] >= TimeSpan.FromSeconds(30), "the leading server's cooldown is respected");
             return 2;
         }
 

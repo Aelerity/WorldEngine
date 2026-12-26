@@ -6,7 +6,7 @@
     <!-- Also in ui/WorldEngine.UI/mod.json, Properties/PublishConfiguration.xml and Core's ClientIdentity.Version.
          The SDK makes AssemblyVersion and FileVersion 0.9.0.0 from it (no "-beta.1"); the informational
          version keeps the full text plus the commit, and the panel and the problem report show that. -->
-    <Version>0.9.0-beta.9</Version>
+    <Version>0.9.0-beta.10</Version>
     <Description>WorldEngine: builds a real place in the CS2 Map Editor</Description>
     <PublishConfigurationPath>Properties\PublishConfiguration.xml</PublishConfigurationPath>
     <Nullable>enable</Nullable>
@@ -28,6 +28,7 @@
     <Reference Include='Game'><Private>false</Private></Reference>
     <Reference Include='Colossal.Core'><Private>false</Private></Reference>
     <Reference Include='Colossal.Collections'><Private>false</Private></Reference>
+    <Reference Include='Colossal.Localization'><Private>false</Private></Reference>
     <Reference Include='Colossal.Logging'><Private>false</Private></Reference>
     <Reference Include='Colossal.IO.AssetDatabase'><Private>false</Private></Reference>
     <Reference Include='Colossal.AssetPipeline'><Private>false</Private></Reference>

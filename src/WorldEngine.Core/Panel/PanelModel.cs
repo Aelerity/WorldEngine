@@ -139,7 +139,7 @@ namespace WorldEngine.Core.Panel
                 ScaleUp = new PanelControl("scaleUp", "+", idle && step < ScaleSteps.Count - 1, tooltip: PanelTexts.ScaleStepperTooltip),
                 WidthLine = PanelTexts.WidthLine(input.MapSizeMetres, input.ScalePercent),
                 CheckLine = input.Checking && place ? PanelTexts.CheckingPlace
-                    : check != null && check.Scale == null && check.Failure.Length > 0 ? PanelTexts.CheckFailed(check.Failure) : string.Empty,
+                    : check != null && check.Scale == null && check.Failure.Length > 0 ? PanelTexts.CheckFailed(check.Failure, showAttempts: false) : string.Empty,
                 SuggestionLine = suggest ? PanelTexts.Suggested(suggested) : string.Empty,
                 SuggestionTooltip = suggest ? PanelTexts.SuggestionTooltip(check!.Scale!) : string.Empty,
                 UseSuggestion = new PanelControl("useSuggestion", PanelTexts.UseSuggestion, idle && suggest, visible: suggest),
@@ -217,7 +217,7 @@ namespace WorldEngine.Core.Panel
                 view.MiniBar = new PanelControl("miniBar", string.Empty, false, visible: false);
                 return;
             }
-            IReadOnlyList<ImportStep> steps = ImportSteps.For(input.Layers, input.RecheckBuiltRoads, input.ParkingLots);
+            IReadOnlyList<ImportStep> steps = ImportSteps.For(input.RunningLayers ?? input.Layers, input.RecheckBuiltRoads, input.ParkingLots);
             // A step not in the list (it should not happen) counts after the steps before it.
             int index = steps.Count(s => s < input.Step);
             bool listed = index < steps.Count && steps[index] == input.Step;
@@ -266,7 +266,7 @@ namespace WorldEngine.Core.Panel
         public static double? EstimateSeconds(PanelInput input)
         {
             WorkUnits? work = GuessedWork(input);
-            return work == null ? (double?)null : TimeEstimate.Seconds(ImportSteps.For(input.Layers, input.RecheckBuiltRoads, input.ParkingLots), work, input.Rates);
+            return work == null ? (double?)null : TimeEstimate.Seconds(ImportSteps.For(input.RunningLayers ?? input.Layers, input.RecheckBuiltRoads, input.ParkingLots), work, input.Rates);
         }
 
         /// <summary>The Scale one step smaller (<paramref name="direction"/> -1) or larger (+1), staying within <see cref="ScaleSteps"/>.</summary>
@@ -343,7 +343,8 @@ namespace WorldEngine.Core.Panel
             var centre = (double.Parse(latitude, CultureInfo.InvariantCulture), double.Parse(longitude, CultureInfo.InvariantCulture));
             if (input.TrafficCentre == centre) return;
             input.TrafficCentre = centre;
-            bool? left = TrafficSide.LeftAt(centre.Item1, centre.Item2);
+            double realWidth = (input.MapSizeMetres > 0 ? input.MapSizeMetres : 14336d) * 100d / Math.Max(1, input.ScalePercent);
+            bool? left = TrafficSide.LeftNear(centre.Item1, centre.Item2, realWidth / 2);
             input.TrafficSideUnknown = !left.HasValue;
             if (left.HasValue) input.LeftHandTraffic = left.Value;
         }
@@ -364,6 +365,13 @@ namespace WorldEngine.Core.Panel
             input.PlaceName = parts.Length > 2 ? parts[2].Trim() : string.Empty;
             input.PlaceVersion++;
             return true;
+        }
+
+        /// <summary>The name a finished map gets when the player gave it none: the place without its region and country, or its coordinates.</summary>
+        public static string MapName(PanelInput input)
+        {
+            string place = (input.PlaceName ?? string.Empty).Split(',')[0].Trim();
+            return place.Length > 0 ? place : HasPlace(input) ? input.Latitude.Trim() + ", " + input.Longitude.Trim() : string.Empty;
         }
 
         /// <summary>

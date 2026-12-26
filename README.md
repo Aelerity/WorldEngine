@@ -6,7 +6,7 @@ Generate; the mod downloads open map data for that place and builds its
 terrain, water, roads and street names, paths, rail and tram tracks, trees,
 ground paint, fences and hedges, and natural resources as well as the game allows.
 
-This is a beta, version 0.9.0-beta.9. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
+This is a beta, version 0.9.0-beta.10. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
 before you rely on a result.
 
 ## What you need
@@ -18,12 +18,36 @@ before you rely on a result.
 
 No other mod is needed.
 
+## Download preferences
+
+Open **Options → World Engine → Downloads** before checking a place or starting an import.
+
+**Overpass server** controls where World Engine sends map bounds and feature queries.
+The default, **Automatic**, retries with other operators when a request fails.
+It can use overpass-api.de, overpass.private.coffee, overpass.kumi.systems and
+maps.mail.ru, plus ovp.dresel.systems for fence queries in the contiguous US.
+To keep retries with one operator, choose a specific server. A busy server
+can then leave some features missing. Use Automatic or a global server
+outside the contiguous US, including in the Bahamas.
+
+Place searches still use Nominatim. OpenFreeMap tiles, including the road
+fallback, and other data sources use their own services.
+
+**Cache used** shows the size of downloaded data on disk. **Cache limit**
+defaults to **0 (unlimited)**. Existing downloads are kept unless you choose
+a limit of 1–64 GiB. After the next search, place check or import finishes
+using downloads, World Engine removes interrupted and unreferenced files
+first, then the least recently used responses until the cache fits.
+Active or locked files can temporarily keep it over the limit.
+You may need to download those areas again. Saved maps and cities are unaffected.
+
 ## Generate a place
 
 1. Start the Map Editor with a new map, or stay on the main menu. From the main
    menu, **Generate** opens a new map in the editor and starts there.
 2. Press the **World Engine** button near the top right of the screen to open
-   the panel.
+   the panel. If you do not see it, read
+   [Can't find the World Engine button?](#cant-find-the-world-engine-button)
 3. In the box that says "Place name or coordinates", type a place name, or a
    latitude and longitude such as `38.5449, -121.7405`, and press **Search**.
    Pick the right result from the list. The panel shows the place it will use
@@ -87,15 +111,53 @@ It also shows how many road pieces you cannot change in a city without a mod
 such as Anarchy, and a **Go to** box that moves the camera to a street, a
 landmark or coordinates inside the generated area.
 
-Then, as the panel says under "What to do next":
-
-1. Name the map.
-2. Save it.
-3. Find it under New Game, Custom Maps.
+Then save the map and start a city on it, as described in the next section.
 
 **Open report folder** opens the folder with the full Import report, which
 lists every feature that was built, simplified, built rough or left out, with
 the reason.
+
+## Save the map and start a city
+
+World Engine never saves for you.
+
+1. Close the World Engine panel with the **X** at its top right. It covers the
+   game's own save window.
+2. At the top left of the screen, find the list that starts with **Map**. Click
+   the three dots (**⋯**) beside **Map**, then **Save map**.
+3. At the bottom right, type a name in **File Name** and click **Save Map**.
+   The button stays grey until you type a name. Large maps take a few seconds,
+   and the game shows no message when it is done.
+4. Go back to the main menu and choose **New Game**. Pick a game mode and click
+   **Select Mode**.
+5. The next page opens on **Default Maps**. Click **Custom Maps**, pick your map
+   and click **Select Map**.
+6. On **Map Options**, set **Left-hand Traffic** to the same side as in World
+   Engine, then click **Start Game**.
+
+The list in New Game shows the map's **Map Name**, not its file name. World
+Engine fills in the place as the Map Name when you have not typed one. To change
+it, click **Map** in the list at the top left and edit **Map Name** on the right,
+then save again.
+
+If your map is not under **Custom Maps**, click **Map** in the editor and look at
+**Checklist**, **Required**. All four items must be ticked: starting tiles,
+water, an outside road connection and a name.
+
+## Can't find the World Engine button?
+
+The button is near the top right of the screen in two places: the **main menu**
+and the **Map Editor** (main menu, **Editor**). It is not shown inside a city,
+because World Engine only builds new maps.
+
+If it is missing there too:
+
+1. In **Paradox Mods**, check that World Engine is in the playset you are using
+   and is switched on.
+2. Restart the game. A mod you just added loads at the next start.
+3. On the main menu, look at **Notifications** for an error about code mods.
+4. Check the game version at the bottom left of the main menu. This beta was
+   tested on the version named under [What you need](#what-you-need).
 
 ## Report a problem
 

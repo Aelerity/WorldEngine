@@ -30,7 +30,9 @@ namespace WorldEngine.Mod.UI
         {
             base.OnCreate();
             // Kept for the system's lifetime so the one-request-per-second limit spans searches.
-            _source = new DownloadedSourceData(Path.Combine(Application.persistentDataPath, "WorldEngine", "cache"), Network.WindowsHttpHandler.CreateOrManaged(null));
+            _source = new DownloadedSourceData(Path.Combine(Application.persistentDataPath, "WorldEngine", "cache"), Network.WindowsHttpHandler.CreateOrManaged(null)) { Retention = Mod.Retention };
+            var root = _source.CacheFolder;
+            Task.Run(() => Mod.Retention.Measure(root));
             AddBinding(_busy = new ValueBinding<bool>(WorldEnginePanelSystem.BindingGroup, "placeSearchBusy", false));
             // One result per line: latitude TAB longitude TAB type TAB display name (invariant culture).
             AddBinding(_results = new ValueBinding<string>(WorldEnginePanelSystem.BindingGroup, "placeSearchResults", string.Empty));
@@ -100,7 +102,11 @@ namespace WorldEngine.Mod.UI
             _results.Update(string.Empty);
             _message.Update(PanelTexts.Searching);
             _busy.Update(true);
-            _search = Task.Run(() => PlaceSearch.SearchAsync(query, source, CancellationToken.None));
+            _search = Task.Run(async () =>
+            {
+                using (Mod.Retention.Begin(source.CacheFolder))
+                    return await PlaceSearch.SearchAsync(query, source, CancellationToken.None).ConfigureAwait(false);
+            });
         }
 
         private static string Format(PlaceSearchOutcome outcome)

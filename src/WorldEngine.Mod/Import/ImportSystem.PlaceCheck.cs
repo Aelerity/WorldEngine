@@ -96,12 +96,7 @@ namespace WorldEngine.Mod.Import
             _checkMapSize = mapSize;
             _checkCancel = new CancellationTokenSource();
             CancellationToken token = _checkCancel.Token;
-            string cacheFolder = _cacheFolder;
-            _check = Task.Run(async () =>
-            {
-                using (var source = new DownloadedSourceData(cacheFolder, Network.WindowsHttpHandler.CreateOrManaged(ImportLog.Write), ImportLog.Write))
-                    return await PlaceCheck.RunAsync(place, request, source, token).ConfigureAwait(false);
-            }, token);
+            _check = WithDownloads(source => PlaceCheck.RunAsync(place, request, source, token), token);
             _panel.Checking = true;
         }
 

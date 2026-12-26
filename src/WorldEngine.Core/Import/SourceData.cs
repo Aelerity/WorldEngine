@@ -13,6 +13,7 @@ using WorldEngine.Core.Providers.Core;
 using WorldEngine.Core.Providers.Credentials;
 using WorldEngine.Core.Providers.Health;
 using WorldEngine.Core.Providers.Networking;
+using WorldEngine.Core.Providers.OSM;
 using WorldEngine.Core.Providers.RateLimiting;
 
 namespace WorldEngine.Core.Import
@@ -78,6 +79,9 @@ namespace WorldEngine.Core.Import
     /// </summary>
     public sealed class DownloadedSourceData : ISourceData, IDisposable
     {
+        public OverpassServer Server { get; set; } = OverpassServer.Automatic;
+        public string CacheFolder => _cache.Root;
+        public CacheRetention? Retention { get => _downloads.Retention; set => _downloads.Retention = value; }
         private readonly HttpClient _http;
         private readonly ContentAddressedCache _cache;
         private readonly DownloadManager _downloads;
@@ -116,8 +120,35 @@ namespace WorldEngine.Core.Import
             };
         }
 
+        internal async Task<SourceResponse?> FreshCopy(DownloadRequestSpec request, CancellationToken token)
+        {
+            var lookup = await _cache.TryGetAsync(request.Identity, token).ConfigureAwait(false);
+            if (!lookup.Hit || lookup.Entry is not CacheEntry entry) return null;
+            if (RefreshOldAnswers && Changes(request.Identity) && DateTime.UtcNow - File.GetLastWriteTimeUtc(entry.MetadataPath) > RefreshAfter)
+                return null;
+            return SourceResponse.Content(() => _cache.OpenRead(entry));
+        }
+
+        // Dedicated to the single speculative worker. Never refresh, substitute a
+        // nearby answer or leave an in-flight transfer behind when the job is stopped.
+        internal async Task<SourceResponse> PrepareOne(DownloadRequestSpec request, CancellationToken token)
+        {
+            var cached = await _cache.TryGetAsync(request.Identity, token).ConfigureAwait(false);
+            if (cached.Hit) return SourceResponse.Content(() => _cache.OpenRead(cached.Entry!));
+            if (OverpassEndpointPool.OutsideRegion(request, Server))
+                return SourceResponse.Failed(null, "Outside regional coverage");
+            var selected = OverpassEndpointPool.Select(request, Server);
+            var result = await _downloads.AcquireUncached(selected, cached.Corrupted, token, singleAttempt: true).ConfigureAwait(false);
+            if (!result.Success || result.CacheEntry == null)
+                return SourceResponse.Failed(result.StatusCode, "Preparation unavailable");
+            return SourceResponse.Content(() => _cache.OpenRead(result.CacheEntry));
+        }
+
         public async Task<SourceResponse> FetchAsync(DownloadRequestSpec request, CancellationToken token)
         {
+            OverpassServer server = Server;
+            bool outside = OverpassEndpointPool.OutsideRegion(request, server);
+            request = OverpassEndpointPool.Select(request, server);
             var timer = Stopwatch.StartNew();
             string name = Name(request);
             CacheLookupResult exact = await _cache.TryGetAsync(request.Identity, token).ConfigureAwait(false);
@@ -131,6 +162,13 @@ namespace WorldEngine.Core.Import
                 {
                     Log("download " + name + ": " + from + " (" + DownloadAttempt.Megabytes(same.ContentLength) + ", " + DownloadAttempt.Seconds(timer.Elapsed) + ")");
                     return SourceResponse.Content(() => _cache.OpenRead(same));
+                }
+                if (outside)
+                {
+                    string note = "using a download saved " + saved.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                        + " because the selected regional server does not cover this place. Choose a global server to refresh it.";
+                    Log("download " + name + ": " + note);
+                    return SourceResponse.StandIn(() => _cache.OpenRead(same), note);
                 }
                 return await RefreshAsync(request, name, same, saved, timer, token).ConfigureAwait(false);
             }
@@ -146,6 +184,8 @@ namespace WorldEngine.Core.Import
                 return SourceResponse.Content(() => _cache.OpenRead(containing));
             }
 
+            if (outside)
+                return SourceResponse.Failed(null, "Outside regional coverage. Choose a global Overpass server in Options.");
             AcquisitionResult result = await _downloads.AcquireAsync(request, token).ConfigureAwait(false);
             if (result.Success && result.CacheEntry != null)
             {
@@ -269,7 +309,7 @@ namespace WorldEngine.Core.Import
         public RecordedSourceData(string recordingFolder, bool allowSameArea = false)
         {
             if (!Directory.Exists(recordingFolder)) throw new DirectoryNotFoundException("No recording at " + recordingFolder);
-            _cache = new ContentAddressedCache(recordingFolder);
+            _cache = new ContentAddressedCache(recordingFolder) { TrackUsage = false };
             _allowSameArea = allowSameArea;
         }
 

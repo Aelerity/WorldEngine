@@ -24,6 +24,7 @@ namespace WorldEngine.Core.Tests
             checks += await ARaisedRoadLeavingTheMapEndsOnTheTerrainBound();
             checks += await MotorwayCarriagewaysKeepTheirDirections();
             checks += await CarriagewaysCloseTogetherLeaveTheMapApart();
+            checks += await OneWayRoadsWithoutAConnectionDoNotLeadNowhere();
             checks += await AMainLineGetsATrainConnection();
             checks += await ATrackBesideADoubleTrackGetsNoConnectionOfItsOwn();
             checks += await OnlyMainRoadsAndLinesConnect(TestPlaces.Davis);
@@ -117,6 +118,58 @@ namespace WorldEngine.Core.Tests
         }
 
         /// <summary>
+        /// Public issue 13 (Istanbul): only main roads get an outside connection, so a lesser one-way road cut at the
+        /// edge led nowhere. The two carriageways of one road are joined just inside the edge; a single one-way street
+        /// goes back to its last junction, whichever way it runs; a two-way road still ends at the edge, and a one-way
+        /// road with an outside connection is left alone.
+        /// </summary>
+        private static async Task<int> OneWayRoadsWithoutAConnectionDoNotLeadNowhere()
+        {
+            (string, string)[] Tags(string highway, string? name, bool oneWay) => new[] { ("highway", highway) }
+                .Concat(name == null ? Array.Empty<(string, string)>() : new[] { ("name", name) }).Concat(oneWay ? new[] { ("oneway", "yes") } : Array.Empty<(string, string)>()).ToArray();
+            var osm = new RoadsCleanupTests.SyntheticOsm()
+                .Node(1, 0, -600).Node(2, 0, -300).Node(3, 0, 0).Node(4, 0, 40).Node(5, 0, 300).Node(6, 0, 600)
+                .Node(11, 1400, 0).Node(12, 1400, 40).Node(13, 1400, 300).Node(14, 1400, -300).Node(15, 500, 300).Node(16, 500, 600).Node(17, 1400, 600).Node(18, -1400, -600)
+                .Node(71, 600, -450).Node(72, 1400, -450)
+                .Way(10, Tags("secondary", "North Street", false), 1, 2, 3, 4, 5, 6)
+                .Way(20, Tags("secondary", "Ring Road", true), 3, 11)
+                .Way(21, Tags("secondary", "Ring Road", true), 12, 4)
+                .Way(30, Tags("tertiary", "Out Street", true), 5, 15, 13)
+                .Way(31, Tags("tertiary", "Cross Street", false), 15, 16)
+                .Way(40, Tags("tertiary", "In Street", true), 14, 2)
+                .Way(50, Tags("tertiary", "Both Ways", false), 6, 16, 17)
+                .Way(60, Tags("primary", "Main Road", true), 1, 18)
+                .Way(70, Tags("tertiary", "Lone Street", true), 71, 72);
+            RoadCatalogue catalogue = RoadsLayerTests.FixtureCatalogue();
+            ImportResult before, after;
+            RoadsFinish.SkipOneWayEdgeEnds = true;
+            try { before = await osm.PlanAllAsync(catalogue, Layer.OutsideConnections); }
+            finally { RoadsFinish.SkipOneWayEdgeEnds = false; }
+            after = await osm.PlanAllAsync(catalogue, Layer.OutsideConnections);
+            var oneWay = new HashSet<string>(catalogue.Types.Where(t => t.OneWay).Select(t => t.PrefabId), StringComparer.Ordinal);
+            int Stranded(ImportResult r) => OneWayEdgeEnds.Stranded(r.Plan.Roads!.Submissions, s => oneWay.Contains(s.PrefabId));
+            RoadSubmission[] Of(ImportResult r, int way) => r.Plan.Roads!.Submissions.Where(s => s.SourceId == "osm:way:" + way).ToArray();
+            double Reach(ImportResult r, int way) => Of(r, way).Select(s => Math.Max(Math.Max(s.Start.X, s.End.X), Math.Max(-s.Start.X, -s.End.X))).DefaultIfEmpty(0).Max();
+            ReportEntry Entry(ImportResult r, int way) => r.Report.Layers.Single(l => l.Layer == Layer.Roads).Entries.First(e => e.Feature.StartsWith("road osm:way:" + way + " ", StringComparison.Ordinal));
+
+            Check(Stranded(before) == 5, "without the rule five one-way ends lead nowhere: " + Stranded(before));
+            Check(Stranded(after) == 0, "none is left: " + Stranded(after));
+            RoadSubmission link = after.Plan.Roads!.Submissions.Single(s => s.PieceId.EndsWith(":edge-link", StringComparison.Ordinal));
+            Check(Reach(after, 20) > 950 && Reach(after, 21) > 950 && Of(after, 20).Any(s => s.EndEndpoint == link.StartEndpoint && s.End.Equals(link.Start))
+                && Of(after, 21).Any(s => s.StartEndpoint == link.EndEndpoint && s.Start.Equals(link.End)), "the ring road's carriageways run to the edge and are joined there");
+            double half = Width(catalogue, link.PrefabId) / 2;
+            Check(Math.Max(link.Start.X, link.End.X) + half < MapSize / 2, "the link lies inside the map: " + (Math.Max(link.Start.X, link.End.X) + half).ToString("0.0"));
+            Check(Math.Abs(Reach(after, 30) - 500) < 1 && Entry(after, 30).Outcome == Outcome.Approximated && Entry(after, 30).Reason.Contains("only led to the map edge"),
+                "the street leading out goes back to its last junction: " + Reach(after, 30).ToString("0") + " " + Entry(after, 30).Reason);
+            Check(Of(after, 40).Length == 0 && Entry(after, 40).Outcome == Outcome.Skipped && Entry(after, 40).Reason.Contains("only led in from the map edge"),
+                "the street leading in is left out, with its reason: " + Entry(after, 40).Outcome + " " + Entry(after, 40).Reason);
+            Check(Of(after, 70).Length == 0 && Entry(after, 70).Outcome == Outcome.Skipped && Entry(after, 70).Reason.Contains("it joins no other road"),
+                "a one-way street that joins no other road is left out, with its reason: " + Entry(after, 70).Outcome + " " + Entry(after, 70).Reason);
+            Check(Reach(after, 50) > 950 && Entry(after, 50).Reason == Entry(before, 50).Reason, "a two-way road still ends at the edge");
+            Check(after.Plan.OutsideConnections!.Connections.Single().SourceId == "osm:way:60" && Reach(after, 60) > MapSize / 2, "the one-way main road keeps its outside connection");
+            return 9;
+        }
+        /// <summary>
         /// A motorway's two one-way carriageways leave by the east edge: the eastbound one ends on
         /// the border (traffic out), the westbound one starts there (traffic in). A motorway link
         /// crossing the edge gets no connection and ends inside it.
@@ -127,7 +180,7 @@ namespace WorldEngine.Core.Tests
                 .Node(11, 0, -20).Node(12, 1400, -20).Node(13, 1400, 20).Node(14, 0, 20).Node(15, 300, -400).Node(16, 1400, -400)
                 .Way(30, new[] { ("highway", "motorway"), ("oneway", "yes") }, 11, 12)
                 .Way(31, new[] { ("highway", "motorway"), ("oneway", "yes") }, 13, 14)
-                .Way(32, new[] { ("highway", "motorway_link"), ("oneway", "yes") }, 15, 16);
+                .Way(32, new[] { ("highway", "motorway_link"), ("oneway", "no") }, 15, 16);
             ImportResult result = await osm.PlanAllAsync(RoadsLayerTests.FixtureCatalogue(), Layer.OutsideConnections);
             OutsideConnectionsPlan connections = result.Plan.OutsideConnections ?? throw new Exception("outside connections not planned");
             RoadsPlan roads = result.Plan.Roads!;

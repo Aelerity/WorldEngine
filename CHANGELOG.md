@@ -1,5 +1,35 @@
 # Change log
 
+## 0.9.0-beta.10
+
+### Large maps
+
+- The game no longer crashes because a very large map has too many railway tracks at once. An Osaka-sized 57 km road and rail network was built in a test without MapExt itself. It used up to 20 GB of memory.
+- Roads for large maps are downloaded in sections.
+
+### Roads
+
+- One-way roads that stop at the edge of the map are joined to their other direction, shortened or left out. In the plan for a map of Istanbul, such dead ends went from 106 to 3.
+- When the map centre lies in water, the traffic side follows the nearest land.
+
+### Saving your map
+
+- World Engine fills in the place as the **Map Name** when you have not typed one, so the map is listed under **New Game**.
+- The panel and the README show each step for saving the map and starting a city on it.
+
+### Downloads
+
+These changes build on work by Kevin Hallmark (khallmark). Thank you!
+
+- **Options → World Engine → Downloads** has a choice of OpenStreetMap server. Automatic still tries other servers when one fails.
+- The same page shows how much space the downloads use and lets you set a limit. By default there is no limit.
+- Finished downloads are kept when several parts of the mod save the same data at once.
+
+### Known limits
+
+- In dense cities, tunnel entrances can overlap the roads beside them, and crowded junctions can show warnings.
+- Some maps have a narrow, deep hole in the ground at a path or road.
+
 ## 0.9.0-beta.9
 
 ### Roads

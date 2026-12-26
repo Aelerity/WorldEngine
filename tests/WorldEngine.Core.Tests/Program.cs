@@ -279,8 +279,17 @@ namespace WorldEngine.Core.Tests
                 return await PlanFingerprint.Place(args[1], expectedPath: args.Length == 3 ? args[2] : null);
             if (args.Length == 1 && args[0] == "downloads")
             {
-                // Only the download budget and retry backoff suites (tickets #79, #113, #115): a fake network, no recordings.
-                try { await DownloadBudgetTests.Run(); await RetryBackoffTests.Run(); return 0; }
+                // Download budgets, retries, cache retention and server selection use a fake network.
+                try
+                {
+                    await DownloadBudgetTests.Run();
+                    await RetryBackoffTests.Run();
+                    await CacheRetentionTests.Run();
+                    await OverpassServerTests.Run();
+                    await RegionPreparationTests.Run();
+                    await LargeRoadDownloadTests.Run();
+                    return 0;
+                }
                 catch (Exception ex) { Console.Error.WriteLine("WorldEngine.Core download tests: FAIL"); Console.Error.WriteLine(ex); return 1; }
             }
             if (args.Length == 1 && args[0] == "winhttp")
@@ -587,7 +596,10 @@ namespace WorldEngine.Core.Tests
                 checks += await BestEffortImportTests.Run();
                 checks += await RoadSourcesTests.Run();
                 checks += await DownloadBudgetTests.Run();
+                checks += await CacheRetentionTests.Run();
                 checks += await OverpassServerTests.Run();
+                checks += await RegionPreparationTests.Run();
+                checks += await LargeRoadDownloadTests.Run();
                 checks += await RetryBackoffTests.Run();
                 checks += await WindowsHttpTests.Run();
                 checks += await RailTests.Run();

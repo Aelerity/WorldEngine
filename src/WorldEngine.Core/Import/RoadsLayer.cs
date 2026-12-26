@@ -21,7 +21,7 @@ namespace WorldEngine.Core.Import
     internal static class RoadsLayer
     {
         // Downloads are cached per place for good: a second Import of the same place is offline.
-        private const string CacheEpoch = "worldengine-roads/1";
+        internal const string CacheEpoch = "worldengine-roads/1";
         private const string Feature = "Roads";
         private const string StreetLaneReason = "lanes from the rest of the street";
         // Tags that put a road above or below ground. Bridges and tunnels are remembered by level
@@ -711,23 +711,62 @@ namespace WorldEngine.Core.Import
             public string StandIn { get; }
         }
 
+        internal static OsmTransportRequestPlan DownloadPlan(MapCoordinateContext context, bool mainRoadsCheck = false)
+        {
+            // Keep standard maps and their cache keys unchanged. Bound the number
+            // of serial requests even on very large expanded maps.
+            int divisions = (int)Math.Min(4, Math.Ceiling(context.RealWorldWidthMeters / 14336d));
+            // Only the scale check can omit the surroundings. Even a roads-only
+            // import uses minor streets, tracks and paths to check junctions and clearance.
+            bool mainOnly = divisions > 1 && mainRoadsCheck;
+            // The scale preview asks for far fewer ways. Use larger sections to
+            // avoid spending the public server's request allowance on a preview.
+            if (mainOnly) divisions = (int)Math.Min(4, Math.Ceiling(context.RealWorldWidthMeters / 28672d));
+            return new OpenStreetMapTransportProvider().Plan(context, CacheEpoch, OpenStreetMapTransportProvider.DefaultEndpoint,
+                divisions, mainOnly ? RoadSelection.MainHighways : null);
+        }
+
         /// <param name="budget">How long the download may take; null for the downloader's default.</param>
         /// <param name="watch">Told what each try is doing, or null.</param>
         internal static async Task<OsmDownload> DownloadAsync(MapCoordinateContext context, ISourceData source, IProgress<string>? progress, CancellationToken token,
-            Providers.Networking.DownloadBudget? budget = null, Action<Providers.Networking.DownloadAttempt>? watch = null)
+            Providers.Networking.DownloadBudget? budget = null, Action<Providers.Networking.DownloadAttempt>? watch = null, bool mainRoadsCheck = false)
         {
-            OsmTransportRequestPlan plan = new OpenStreetMapTransportProvider().Plan(context, CacheEpoch);
+            OsmTransportRequestPlan plan = DownloadPlan(context, mainRoadsCheck);
             var parser = new OsmXmlTransportParser();
+            // Reuse a complete pre-split download or recording once. Never ask
+            // a server for the oversized box, or substitute it for each section.
+            var cache = source is ImportPlanningTiming.Recorder timing ? timing.Source : source;
+            if (plan.Slices.Count > 1 && context.ProviderQueryEnvelope.LongitudeIntervals.Count == 1
+                && (cache is DownloadedSourceData || cache is RecordedSourceData))
+            {
+                var original = new OpenStreetMapTransportProvider().Plan(context, CacheEpoch).Slices[0].Request;
+                SourceResponse? saved = cache is DownloadedSourceData live
+                    ? await live.FreshCopy(original, token).ConfigureAwait(false)
+                    : await source.FetchAsync(original, token).ConfigureAwait(false);
+                if (saved != null && saved.Succeeded)
+                {
+                    try
+                    {
+                        using Stream stream = saved.OpenRead();
+                        return new OsmDownload(parser.Parse(stream, token), saved.Note);
+                    }
+                    catch (IOException) { /* A corrupt or partial legacy answer does not block the sections. */ }
+                }
+            }
             var parts = new List<TransportDataset>();
             var standIns = new List<string>();
             for (int i = 0; i < plan.Slices.Count; i++)
             {
+                token.ThrowIfCancellationRequested();
                 progress?.Report("Roads: downloading OpenStreetMap roads (" + (i + 1) + " of " + plan.Slices.Count + ")");
                 plan.Slices[i].Request.Budget = budget;
                 plan.Slices[i].Request.Watch = watch;
                 SourceResponse response = await source.FetchAsync(plan.Slices[i].Request, token).ConfigureAwait(false);
                 if (!response.Succeeded)
-                    throw new RoadDownloadException("the OpenStreetMap road download failed (" + response.Failure + ")");
+                {
+                    string section = plan.Slices.Count == 1 ? "" : $" in section {i + 1} of {plan.Slices.Count}";
+                    throw new RoadDownloadException("the OpenStreetMap road download failed" + section + " (" + response.Failure + ")");
+                }
                 progress?.Report("Roads: reading OpenStreetMap roads");
                 try
                 {
@@ -741,7 +780,12 @@ namespace WorldEngine.Core.Import
                 }
                 if (response.IsStandIn) standIns.Add(response.Note);
             }
-            return new OsmDownload(TransportDataset.Merge(parts), string.Join("; ", standIns.Distinct()));
+            token.ThrowIfCancellationRequested();
+            try { return new OsmDownload(TransportDataset.Merge(parts), string.Join("; ", standIns.Distinct())); }
+            catch (ArgumentException ex) when (parts.Count > 1)
+            {
+                throw new RoadDownloadException("the OpenStreetMap road sections disagree: " + ex.Message);
+            }
         }
 
         // The selected ways with their nodes, without the tags that would split roads at signals
@@ -875,8 +919,22 @@ namespace WorldEngine.Core.Import
         internal static async Task<ScaleAdvice?> SuggestScaleAsync(ImportRequest request, ISourceData source, IProgress<string>? progress, CancellationToken token)
         {
             MapCoordinateContext context = MapCoordinateContext.CreateSquare(request.Centre, request.MapSizeMetres, 0d, 1d);
-            OsmDownload download = await DownloadAsync(context, source, progress, token,
-                Providers.Networking.DownloadBudget.ForBusyServers(request.RoadDownloadBudget, request.RoadRetryPause)).ConfigureAwait(false);
+            var budget = Providers.Networking.DownloadBudget.ForBusyServers(request.RoadDownloadBudget, request.RoadRetryPause);
+            OsmDownload download;
+            // As in RoadSources, the wait is bounded for the whole area, not per box.
+            using (var guard = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                guard.CancelAfter(budget.Answer + budget.Body + TimeSpan.FromSeconds(5));
+                try
+                {
+                    download = await DownloadAsync(context, source, progress, guard.Token, budget,
+                        mainRoadsCheck: request.DetailLevel == DetailLevel.MainRoads).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    throw new RoadDownloadException("the road download timed out");
+                }
+            }
             token.ThrowIfCancellationRequested();
             progress?.Report("Scale: measuring the street pieces between junctions");
             RoadSelection selection = RoadSelection.Select(download.Dataset, request.DetailLevel, request.RoadClasses);

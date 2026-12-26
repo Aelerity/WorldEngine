@@ -84,12 +84,8 @@ namespace WorldEngine.Mod.Import
             _goToQuery = answer.Query;
             _goToSearchCancel = new CancellationTokenSource();
             CancellationToken token = _goToSearchCancel.Token;
-            string cacheFolder = _cacheFolder, query = answer.Query;
-            _goToSearch = Task.Run(async () =>
-            {
-                using (var source = new DownloadedSourceData(cacheFolder, Network.WindowsHttpHandler.CreateOrManaged(ImportLog.Write), ImportLog.Write))
-                    return await places.SearchAsync(query, source, token).ConfigureAwait(false);
-            }, token);
+            string query = answer.Query;
+            _goToSearch = WithDownloads(source => places.SearchAsync(query, source, token), token);
             _panel.GoToSearching = true;
             _panel.GoToStatus = answer.Line;
             ImportLog.Write("go to: " + answer.Line);

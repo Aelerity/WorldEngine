@@ -115,7 +115,9 @@ namespace WorldEngine.Mod.Import
             {
                 if (_editorMap) StartImport(PanelModel.ImportPayload(_panel));
             }));
-            AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "newMap", RequestNewMap));
+            AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "newMap", () => RequestNewMap()));
+            AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "newRegionMap", NewRegionMap));
+            AddBinding(new TriggerBinding<string>(WorldEnginePanelSystem.BindingGroup, "prefetchRegionTile", PrefetchRegionTile));
             // Cancel asks first (the panel model words the question); Stop cancels, Keep generating closes the question.
             AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "askCancel", () => _panel.ConfirmingCancel = _step != Step.Idle));
             AddBinding(new TriggerBinding(WorldEnginePanelSystem.BindingGroup, "confirmCancel", CancelImport));
@@ -216,6 +218,7 @@ namespace WorldEngine.Mod.Import
             _panel.Busy = _step != Step.Idle;
             _panel.CancelRequested = _cancel?.IsCancellationRequested == true;
             _panel.Layers = _selected;
+            _panel.RunningLayers = _request?.Layers;
             _panel.DetailLevel = _detailLevel;
             _panel.ForceInvalidShape = _forceInvalidShape;
             _panel.WantRoadBuilder = _wantRoadBuilder;
@@ -262,8 +265,12 @@ namespace WorldEngine.Mod.Import
             if (_startOnNextUpdate)
             {
                 _startOnNextUpdate = false;
-                if (_editorMap && Game.SceneFlow.GameManager.instance.gameMode == Game.GameMode.Editor)
-                    StartImport(PanelModel.ImportPayload(_panel));
+                RegionTile? tile = _menuTile;
+                _menuTile = null;
+                if (tile != null && !tile.Matches(_panel))
+                    Mod.Log.Warn("The requested tile was not generated: the place or scale changed while the editor opened.");
+                else if (_editorMap && Game.SceneFlow.GameManager.instance.gameMode == Game.GameMode.Editor)
+                    StartImport(PanelModel.ImportPayload(_panel), tile?.Layers);
             }
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
             if (_lastImportFrame != 0)
@@ -362,6 +369,7 @@ namespace WorldEngine.Mod.Import
                     return;
 
                 case Step.Applying:
+                    StartPendingPreparation();
                     if (_cancel!.IsCancellationRequested && !_stopping && !_stoppingCheck)
                     {
                         // Every Layer is built and the check of built roads runs: it stops at its next safe
@@ -571,23 +579,25 @@ namespace WorldEngine.Mod.Import
             _loadingNewMap = _editorMap && purpose == Colossal.Serialization.Entities.Purpose.NewMap
                 && DateTime.UtcNow < _menuRequestUntil;
             _menuRequestUntil = default;
-            if (!_loadingNewMap) PanelModel.NewMap(_panel);
+            if (!_loadingNewMap) { _menuTile = null; PanelModel.NewMap(_panel); }
         }
 
         // Only an explicit Generate from the main menu may carry a selection across one
         // fresh editor load. Loading an existing map or a city always clears the request.
-        private void RequestNewMap()
+        private void RequestNewMap(RegionTile? tile = null)
         {
             var manager = Game.SceneFlow.GameManager.instance;
             if (manager.gameMode != Game.GameMode.MainMenu || manager.isGameLoading
-                || _step != Step.Idle || !PanelModel.HasPlace(_panel) || _selected.Count == 0
+                || _step != Step.Idle || !PanelModel.HasPlace(_panel) || (tile == null && _selected.Count == 0)
                 || DateTime.UtcNow < _menuRequestUntil) return;
             var menu = World.GetExistingSystemManaged<Game.UI.Menu.MenuUISystem>();
             if (menu == null) return;
+            _menuTile = tile;
             _menuRequestUntil = DateTime.UtcNow.AddSeconds(15);
             try { menu.SafeStartEditor(); }
             catch (Exception ex)
             {
+                _menuTile = null;
                 _menuRequestUntil = default;
                 Mod.Log.Warn("Could not open a new editor map: " + ex.Message);
             }
@@ -732,7 +742,7 @@ namespace WorldEngine.Mod.Import
             return () => left-- > 0 ? false : step();
         }
 
-        private void StartImport(string payload)
+        private void StartImport(string payload, IReadOnlyList<Layer>? runLayers = null)
         {
             // A running place check does not hold Generate back; it is cancelled when the Import starts.
             if (_step != Step.Idle) return;
@@ -760,7 +770,8 @@ namespace WorldEngine.Mod.Import
                 return;
             }
 
-            if (_selected.Count == 0)
+            var layers = runLayers ?? _selected.ToArray();
+            if (layers.Count == 0)
             {
                 Refuse(ImportRefusal.NoLayer);
                 return;
@@ -778,7 +789,7 @@ namespace WorldEngine.Mod.Import
             ImportRequest request;
             try
             {
-                request = new ImportRequest(latitude, longitude, _selected.ToArray(), mapSize, scale,
+                request = new ImportRequest(latitude, longitude, layers, mapSize, scale,
                     surroundingsSizeMetres: _terrainWriter.SurroundingsSizeMetres(), smoothing: _smoothing)
                 {
                     DetailLevel = _detailLevel,
@@ -788,7 +799,7 @@ namespace WorldEngine.Mod.Import
                     TreeDensity = _treeDensity,
                     PreviewMappedGroundPaint = _panel.MappedGroundPaint,
                     PreviewBathymetry = _panel.RealSeaFloor,
-                    TreeSpecies = _selected.Contains(Layer.Trees) ? ReadTreeSpecies(latitude) : null,
+                    TreeSpecies = layers.Contains(Layer.Trees) ? ReadTreeSpecies(latitude) : null,
                     SeaLevelMetres = _seaWriter.SeaLevel,
                     ResourceCellsPerSide = GameResourceCells(),
                     // Timing lines of the plan (each Layer's planning, the road download) go to the progress log.
@@ -819,6 +830,7 @@ namespace WorldEngine.Mod.Import
             _goToSearchCancel?.Cancel();
             if (request.Includes(Layer.Roads)) StartRoadBuilderProbe();
             _request = request;
+            _panel.RunningLayers = request.Layers;
             _cancel = new CancellationTokenSource();
             _planningRoadCount = 0;
             _latestProgress = PanelTexts.StartingProgress;
@@ -857,15 +869,24 @@ namespace WorldEngine.Mod.Import
                 try { (request.FencePrefab, request.HedgePrefab) = FencePrefabInspector.Describe(World); }
                 catch (Exception ex) { ImportLog.Write("Fence prefabs are unavailable: " + ex.Message); }
             }
-            string cacheFolder = _cacheFolder;
             request.PlanningRoadCount = count => _planningRoadCount = count;
             var progress = new LatestProgress(this);
-            _planning = Task.Run(async () =>
+            _planning = WithDownloads(source => ImportPlanner.PlanAsync(request, source, progress, token), token);
+        }
+
+        // Snapshot the operator on the UI thread. Keep lazy reads protected until
+        // planning finishes, even if another search starts while it is running.
+        private Task<T> WithDownloads<T>(Func<DownloadedSourceData, Task<T>> work, CancellationToken token)
+        {
+            var server = Mod.Settings.Server;
+            string folder = _cacheFolder;
+            var retention = Mod.Retention;
+            return Task.Run(async () =>
             {
-                // Every download attempt (server, outcome, duration) goes to the progress log. Windows'
-                // own HTTP stack speaks TLS 1.3, which overpass-api.de requires and the game's does not.
-                using (var source = new DownloadedSourceData(cacheFolder, Network.WindowsHttpHandler.CreateOrManaged(ImportLog.Write), ImportLog.Write))
-                    return await ImportPlanner.PlanAsync(request, source, progress, token).ConfigureAwait(false);
+                using var session = retention.Begin(folder);
+                using var source = new DownloadedSourceData(folder, Network.WindowsHttpHandler.CreateOrManaged(ImportLog.Write), ImportLog.Write)
+                    { Server = server, Retention = retention };
+                return await work(source).ConfigureAwait(false);
             }, token);
         }
 
@@ -931,10 +952,20 @@ namespace WorldEngine.Mod.Import
             _panel.ConfirmingCancel = false;
             // If Roads was empty or skipped, the map kept its original side.
             if (end == ImportEnd.Finished && _editorMap) _panel.LeftHandTraffic = CityConfig.leftHandTraffic;
+            if (end == ImportEnd.Finished && _editorMap)
+            {
+                try
+                {
+                    string name = PanelModel.MapName(_panel);
+                    ImportLog.Write(EditorMapName.SetIfEmpty(World, name) ? "Map Name filled in: " + name : "Map Name kept as it was");
+                }
+                catch (Exception ex) { ImportLog.Write("Map Name could not be filled in: " + FirstLine(ex)); }
+            }
             _panel.End = end;
             _panel.EndDetail = detail;
             _panel.Refusal = ImportRefusal.None;
             _panel.Report = report;
+            StopPreparation();
             _cancel?.Dispose();
             _cancel = null;
             _planning = null;

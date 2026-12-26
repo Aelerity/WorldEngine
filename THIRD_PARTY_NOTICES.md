@@ -10,6 +10,14 @@ World Engine itself is under the GNU General Public License, version 3 (see
 LICENSE). Code under the MIT licence listed below is included under the terms
 of its own licence, which the GPL allows.
 
+## Download cache and server preferences
+
+Kevin Hallmark (khallmark) contributed the CrossOver cache-write fix,
+cache retention and Overpass server preferences in
+[World Engine PR #11](https://github.com/Aelerity/WorldEngine/pull/11),
+commit 5f4e4b47, under World Engine's GPL-3.0 licence.
+Adapted in the Core download providers and the Mod's Downloads settings.
+
 ## Parking Lot Tool and Placemaker (technique only)
 
 - Parking Lot Tool, Paradox Mods 161156, and Placemaker, Paradox Mods 163638;
@@ -273,13 +281,15 @@ player's computer, and credited in the panel's data credits
 - Downloaded by: `src/WorldEngine.Core/Providers/OSM/OpenStreetMapTransportProvider.cs`
   (roads, paths, rail and what is mapped on them) and
   `src/WorldEngine.Core/Import/StreetTrees.cs` (mapped street trees), from the
-  public Overpass API servers listed in
-  `src/WorldEngine.Core/Providers/OSM/OverpassEndpointPool.cs`
-  (overpass-api.de first); `src/WorldEngine.Core/Search/PlaceSearch.cs`
+  selected Overpass API server or, by default, the automatic pool
+  (overpass-api.de, overpass.private.coffee, overpass.kumi.systems and
+  maps.mail.ru, plus ovp.dresel.systems for eligible US fence requests).
+  See `src/WorldEngine.Core/Providers/OSM/OverpassEndpointPool.cs`.
+- `src/WorldEngine.Core/Search/PlaceSearch.cs`
   (place search, Nominatim, https://nominatim.openstreetmap.org/, at most one
   request per second, with an identifying User-Agent).
-- Fence and hedge tiles in the contiguous United States can also use
-  [Overpass at dresel.systems](https://ovp.dresel.systems/) as a backup.
+- Players can select [Overpass at dresel.systems](https://ovp.dresel.systems/)
+  for queries in the contiguous United States.
   It serves OpenStreetMap data from [Geofabrik's North America extract](https://download.geofabrik.de/north-america.html).
 - Licence: Open Data Commons Open Database License (ODbL) 1.0,
   https://opendatacommons.org/licenses/odbl/1-0/; credited as

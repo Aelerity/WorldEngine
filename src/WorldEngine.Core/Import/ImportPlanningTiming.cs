@@ -22,16 +22,35 @@ namespace WorldEngine.Core.Import
         internal sealed class Recorder : ISourceData
         {
             private readonly ISourceData _source;
+            internal ISourceData Source => _source;
             private readonly Stopwatch _download = new Stopwatch();
             private readonly Dictionary<Layer, TimeSpan> _planning = new Dictionary<Layer, TimeSpan>();
             private int _active;
+            // Water, land cover, parks and the road fallback reread the same tiles.
+            // Keep only openers within one live plan, never streams or tile bytes.
+            private readonly Dictionary<string, SourceResponse> _tiles = new Dictionary<string, SourceResponse>();
 
             internal Recorder(ISourceData source) { _source = source; }
 
             public async Task<SourceResponse> FetchAsync(DownloadRequestSpec request, CancellationToken token)
             {
-                lock (_download) if (_active++ == 0) _download.Start();
-                try { return await _source.FetchAsync(request, token).ConfigureAwait(false); }
+                token.ThrowIfCancellationRequested();
+                bool tile = _source is DownloadedSourceData && request.Identity.Provider.ProviderId.Value == "openfreemap"
+                    && request.Identity.StableResourceIdentity.StartsWith("planet/", StringComparison.Ordinal);
+                string key = request.Identity.RequestKey;
+                lock (_download)
+                {
+                    if (tile && _tiles.TryGetValue(key, out var known)) return known;
+                    if (_active++ == 0) _download.Start();
+                }
+                try
+                {
+                    var response = await _source.FetchAsync(request, token).ConfigureAwait(false);
+                    // A definitive 404 is an empty tile. A transient failure must be retried.
+                    if (tile && !response.IsStandIn && (response.Succeeded || response.StatusCode == System.Net.HttpStatusCode.NotFound))
+                        lock (_download) _tiles[key] = response;
+                    return response;
+                }
                 finally { lock (_download) if (--_active == 0) _download.Stop(); }
             }
 

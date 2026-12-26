@@ -358,7 +358,7 @@ namespace WorldEngine.Core.Import
             return new VectorTileSet(range, tiles);
         }
 
-        private static async Task<string> TileTemplate(ISourceData source, CancellationToken token)
+        internal static async Task<string> TileTemplate(ISourceData source, CancellationToken token)
         {
             // Read once a day, so the tile address follows the server's current tile set.
             string day = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -372,14 +372,21 @@ namespace WorldEngine.Core.Import
             return match.Success ? match.Groups[1].Value : FallbackTemplate;
         }
 
-        private static async Task<byte[]> FetchTile(TileRange range, int index, string template, ISourceData source, CancellationToken token)
+        internal static DownloadRequestSpec TileRequest(TileRange range, int index, string template)
         {
             int z = range.Zoom, x = range.WrappedX(index), y = range.Y(index);
             string id = "planet/" + z.ToString(CultureInfo.InvariantCulture) + "/" + x.ToString(CultureInfo.InvariantCulture) + "/" + y.ToString(CultureInfo.InvariantCulture);
             var identity = new ProviderRequestIdentity(Descriptor, "GET", id, new Dictionary<string, string> { { "format", "mvt" } });
             string url = template.Replace("{z}", z.ToString(CultureInfo.InvariantCulture))
                 .Replace("{x}", x.ToString(CultureInfo.InvariantCulture)).Replace("{y}", y.ToString(CultureInfo.InvariantCulture));
-            SourceResponse response = await source.FetchAsync(new DownloadRequestSpec(identity, _ => Get(url)), token).ConfigureAwait(false);
+            return new DownloadRequestSpec(identity, _ => Get(url));
+        }
+
+        private static async Task<byte[]> FetchTile(TileRange range, int index, string template, ISourceData source, CancellationToken token)
+        {
+            var request = TileRequest(range, index, template);
+            string id = request.Identity.StableResourceIdentity;
+            SourceResponse response = await source.FetchAsync(request, token).ConfigureAwait(false);
             if (!response.Succeeded)
             {
                 // A tile the server does not have is open land.
@@ -402,7 +409,7 @@ namespace WorldEngine.Core.Import
         }
 
         /// <summary>The highest zoom whose tiles over the map stay within the download budget.</summary>
-        private static TileRange PlanTiles(MapCoordinateContext context)
+        internal static TileRange PlanTiles(MapCoordinateContext context)
         {
             double half = context.GeometryProfile.Cs2WidthMeters / 2d;
             var corners = new List<Wgs84Coordinate>();

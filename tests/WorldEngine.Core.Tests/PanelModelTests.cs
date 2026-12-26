@@ -170,15 +170,15 @@ namespace WorldEngine.Core.Tests
         }
 
         /// <summary>
-        /// Ticket #95: the beta reads 0.9.0-beta.9 in the panel (the Mod passes its informational
+        /// Ticket #95: the beta reads 0.9.0-beta.10 in the panel (the Mod passes its informational
         /// version, with the commit after "+") and in what the mod tells the services it downloads
         /// from; the short credits line names every source of the full credits.
         /// </summary>
         private static void TheBetaVersion()
         {
-            Check(View(new PanelInput { ModVersion = "0.9.0-beta.9+1a2b3c4d" }).VersionLine == "Version 0.9.0-beta.9+1a2b3c4d", "version: the panel shows the beta version");
-            Check(ClientIdentity.Version == "0.9.0-beta.9", "version: the version Core sends: " + ClientIdentity.Version);
-            Check(ClientIdentity.UserAgent == "WorldEngine-CS2-mod/0.9.0-beta.9 (Cities: Skylines II map importer)", "version: the User-Agent: " + ClientIdentity.UserAgent);
+            Check(View(new PanelInput { ModVersion = "0.9.0-beta.10+1a2b3c4d" }).VersionLine == "Version 0.9.0-beta.10+1a2b3c4d", "version: the panel shows the beta version");
+            Check(ClientIdentity.Version == "0.9.0-beta.10", "version: the version Core sends: " + ClientIdentity.Version);
+            Check(ClientIdentity.UserAgent == "WorldEngine-CS2-mod/0.9.0-beta.10 (Cities: Skylines II map importer)", "version: the User-Agent: " + ClientIdentity.UserAgent);
             string line = View(new PanelInput()).Texts["showCredits"];
             Check(new[] { "OpenStreetMap", "OpenFreeMap", "ESA WorldCover", "USGS", "Copernicus", "NASA POWER", "Beck et al." }.All(line.Contains),
                 "version: the short credits line names every source: " + line);
@@ -273,8 +273,27 @@ namespace WorldEngine.Core.Tests
             PanelModel.SetPlace(input, "51.5074|-0.1278|London");
             Check(input.LeftHandTraffic, "traffic: a new centre replaces the override");
             PanelModel.SetPlace(input, "22.2819|114.1589|");
-            Check(input.LeftHandTraffic && View(input).LeftHandTraffic.Tooltip.Contains("unknown"),
-                "traffic: a waterfront point outside the boundary keeps the chosen side");
+            Check(input.LeftHandTraffic && !View(input).LeftHandTraffic.Tooltip.Contains("unknown"),
+                "traffic: a waterfront point outside the boundary takes the side of the shore");
+            // Public issue 12: both centres lie in Osaka Bay and were planned with traffic on the right.
+            foreach (string bay in new[] { "34.6106|135.4013|", "34.6219|135.4013|", "34.638179|135.397204|" })
+            {
+                var osaka = new PanelInput { MapSizeMetres = 57344 };
+                PanelModel.SetPlace(osaka, bay);
+                Check(osaka.LeftHandTraffic && !osaka.TrafficSideUnknown, "traffic: a centre in Osaka Bay drives on the left (" + bay + ")");
+            }
+            var named = new PanelInput();
+            Check(PanelModel.MapName(named) == "", "map name: none without a place");
+            PanelModel.SetPlace(named, "41.0428|29.0075|Beşiktaş, İstanbul, Marmara Region, Türkiye");
+            Check(PanelModel.MapName(named) == "Beşiktaş", "map name: the place without its region: " + PanelModel.MapName(named));
+            PanelModel.SetPlace(named, "41.0428|29.0075|");
+            Check(PanelModel.MapName(named) == "41.0428, 29.0075", "map name: coordinates when the place has no name");
+            var florida = new PanelInput { LeftHandTraffic = true, MapSizeMetres = 57344 };
+            PanelModel.SetPlace(florida, "26.5|-79.95|");
+            Check(!florida.LeftHandTraffic, "traffic: off Palm Beach the nearer shore counts, not the Bahamas");
+            var small = new PanelInput { LeftHandTraffic = true, ScalePercent = 400, MapSizeMetres = 14336 };
+            PanelModel.SetPlace(small, "34.45|135.1|");
+            Check(small.TrafficSideUnknown, "traffic: land outside the map does not decide");
             PanelModel.SetPlace(input, "0|0|");
             Check(input.LeftHandTraffic && View(input).LeftHandTraffic.Tooltip.Contains("unknown"),
                 "traffic: open ocean keeps the last choice and explains why");
@@ -288,7 +307,7 @@ namespace WorldEngine.Core.Tests
             Check(!View(input).LeftHandTraffic.Enabled, "traffic: locked during generation");
             input.Busy = false;
             input.End = ImportEnd.Finished;
-            Check(View(input).NextSteps.Last().Contains("left-hand traffic"), "traffic: remind the player to match New Game");
+            Check(View(input).NextSteps.Last().Contains("Left-hand Traffic"), "traffic: remind the player to match New Game");
             PanelModel.NewMap(input);
             Check(!input.LeftHandTraffic, "traffic: a different map starts fresh");
             input.Layers = new[] { Layer.Terrain };
@@ -535,9 +554,9 @@ namespace WorldEngine.Core.Tests
                 "finished screen: at most eight summary lines, Forced read as rough");
             Check(view.Texts["nextSteps"] == "What to do next" && view.NextSteps.SequenceEqual(new[]
                 {
-                    "1. Name the map.",
-                    "2. Save it.",
-                    "3. Find it under New Game, Custom Maps.",
+                    "1. Save the map: at the top left, click the three dots beside Map, then Save map.",
+                    "2. Type a File Name at the bottom right and click Save Map.",
+                    "3. To play it: main menu, New Game, Select Mode, Custom Maps. It is listed under its Map Name.",
                 }), "finished screen: what to do next: " + string.Join(" / ", view.NextSteps));
             Check(view.OpenReportFolder.Id == "openReportFolder" && view.OpenReportFolder.Label == "Open report folder"
                 && view.OpenReportFolder.Visible && view.OpenReportFolder.Enabled, "finished screen: Open report folder, once the report is saved");
@@ -891,7 +910,11 @@ namespace WorldEngine.Core.Tests
             Check(PanelModel.ImportPayload(AtDavis(new PanelInput { Checking = true, ScalePercent = 110 })) == "38.5449|-121.7405|1.1", "check: Generate before the check ends uses the current Scale");
             Check(View(AtDavis(new PanelInput { MapSizeMetres = 14336 })).CheckLine.Length == 0, "check: no line before a check runs");
             PanelView failed = View(AtDavis(new PanelInput { MapSizeMetres = 14336, PlaceCheck = CheckOfDavis(null, "the road servers are busy") }));
-            Check(failed.CheckLine == "This place could not be checked: the road servers are busy." && failed.SuggestionLine.Length == 0, "check: why it found nothing: " + failed.CheckLine);
+            Check(failed.CheckLine == "No scale suggestion because the road servers are busy. You can still press Generate." && failed.SuggestionLine.Length == 0, "check: why it found nothing: " + failed.CheckLine);
+            string attempts = "the road download failed (tried " + new string('x', 200) + ")";
+            var busy = View(AtDavis(new PanelInput { MapSizeMetres = 14336, PlaceCheck = CheckOfDavis(null, attempts) }));
+            Check(busy.Import.Enabled && busy.CheckLine.Contains("still press Generate") && !busy.CheckLine.Contains("tried")
+                && PanelTexts.CheckFailed(attempts).Contains(attempts), "server attempts stay in the log and Generate remains available");
             Check(View(AtDavis(new PanelInput { MapSizeMetres = 14336, PlaceCheck = CheckOfDavis(null) })).CheckLine.Length == 0, "check: a check that was not possible shows nothing");
             Check(View(AtDavis(new PanelInput { MapSizeMetres = 14336, PlaceCheck = CheckOfDavis(Advice120()) })).CheckLine.Length == 0, "check: no check line once a suggestion is in");
             Check(!View(AtDavis(new PanelInput { MapSizeMetres = 14336, Busy = true, Checking = true })).Sections.Contains("scale"), "check: not shown while generating");

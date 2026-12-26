@@ -14,8 +14,7 @@ namespace WorldEngine.Core.Tests
 {
     /// <summary>
     /// How the OpenStreetMap (Overpass) downloads reach the public servers: a failed connection logs
-    /// its real cause, the requests name the mod, a server that answered is asked first next time and
-    /// a server that failed goes last, and answers may come compressed.
+    /// its real cause, the requests name the mod, retries stay on the selected server, and answers may come compressed.
     /// </summary>
     internal static class OverpassServerTests
     {
@@ -24,7 +23,7 @@ namespace WorldEngine.Core.Tests
             int checks = 0;
             checks += await AFailedConnectionLogsItsCause();
             checks += await OverpassRequestsNameTheMod();
-            checks += await AServerThatAnsweredIsAskedFirstAndAFailedOneLast();
+            checks += await OnlyTheChosenServerReceivesTheQuery();
             checks += TheRealNetworkAcceptsCompressedAnswers();
             Console.WriteLine("Overpass server tests: PASS (" + checks + " checks)");
             return checks;
@@ -57,43 +56,52 @@ namespace WorldEngine.Core.Tests
             return 3;
         }
 
-        private static async Task<int> AServerThatAnsweredIsAskedFirstAndAFailedOneLast()
+        private static async Task<int> OnlyTheChosenServerReceivesTheQuery()
         {
-            // First download: the main server cannot be reached, the first mirror is busy, the second answers.
-            // Second download: the server that answered is asked first; it is busy now, so the server never
-            // tried yet comes before the two that failed.
-            bool second = false;
-            var network = new ScriptedNetwork(r =>
-            {
-                string host = r.RequestUri!.Host;
-                if (host == "overpass-api.de") throw new HttpRequestException("An error occurred while sending the request");
-                if (host == "overpass.kumi.systems" && !second) return Answer();
-                if (host == "maps.mail.ru") return Answer();
-                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-            });
-            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "worldengine-overpass-order-" + Guid.NewGuid().ToString("N"));
+            var network = new ScriptedNetwork(_ => Answer());
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
             try
             {
-                using (var downloads = new DownloadedSourceData(folder, network))
-                {
-                    SourceResponse first = await downloads.FetchAsync(Request(Davis), CancellationToken.None);
-                    Check(first.Succeeded, "the first download succeeds from the second mirror");
-                    string firstHosts = string.Join(", ", network.Requests.Select(q => q.Host));
-                    Check(firstHosts == "overpass-api.de, overpass.private.coffee, overpass.kumi.systems", "the first download tries the servers in the listed order: " + firstHosts);
-
-                    second = true;
-                    int before = network.Requests.Count;
-                    SourceResponse next = await downloads.FetchAsync(Request(Monaco), CancellationToken.None);
-                    Check(next.Succeeded, "the second download succeeds");
-                    string nextHosts = string.Join(", ", network.Requests.Skip(before).Select(q => q.Host));
-                    Check(nextHosts == "overpass.kumi.systems, maps.mail.ru", "the server that answered goes first, then a server not yet tried before those that failed: " + nextHosts);
-                }
+                using var downloads = new DownloadedSourceData(folder, network) { Server = Providers.OSM.OverpassServer.NorthAmerica };
+                var first = await downloads.FetchAsync(Request(Davis), CancellationToken.None);
+                Check(first.Succeeded && network.Requests.Single().Host == "ovp.dresel.systems", "regional server selected");
+                var outside = await downloads.FetchAsync(Request(Monaco), CancellationToken.None);
+                Check(!outside.Succeeded && network.Requests.Count == 1, "no silent fallback outside coverage");
+                downloads.Server = Providers.OSM.OverpassServer.PrivateCoffee;
+                var next = await downloads.FetchAsync(Request(Monaco), CancellationToken.None);
+                Check(next.Succeeded && network.Requests.Last().Host == "overpass.private.coffee", "global selection");
+                var spec = Providers.OSM.OverpassEndpointPool.Select(Request(Davis), downloads.Server);
+                Check(spec.Servers.Count == 1 && spec.Budget != null, "preference preserves the budget");
+                using var retry = spec.Build(null, 4);
+                Check(retry.RequestUri!.Host == "overpass.private.coffee", "retry stays with selected operator");
+                var main = Providers.OSM.OverpassEndpointPool.Select(Request(Davis), Providers.OSM.OverpassServer.Main);
+                Check(main.Servers.Count == 1 && main.Servers[0].Host == "overpass-api.de", "main is pinned too");
+                var cache = new Providers.Caching.ContentAddressedCache(folder);
+                var record = (await cache.TryGetAsync(Request(Monaco).Identity, default)).Entry!;
+                var saved = DateTime.UtcNow.AddDays(-31);
+                System.IO.File.SetLastWriteTimeUtc(record.MetadataPath, saved);
+                downloads.Server = Providers.OSM.OverpassServer.NorthAmerica;
+                var stale = await downloads.FetchAsync(Request(Monaco), default);
+                Check(stale.Succeeded && stale.IsStandIn && stale.Note.Contains(saved.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))
+                    && network.Requests.Count == 2, "old out-of-region downloads are dated stand-ins with no network request");
+                var nassau = Request((25.04, -77.35));
+                var unavailable = await downloads.FetchAsync(nassau, default);
+                Check(!unavailable.Succeeded && network.Requests.Count == 2, "regional extract excludes Nassau");
+                downloads.Server = Providers.OSM.OverpassServer.Automatic;
+                var worldwide = await downloads.FetchAsync(nassau, default);
+                // Automatic favours whichever global mirror answered most recently.
+                Check(worldwide.Succeeded && network.Requests.Count == 3 &&
+                    nassau.Servers.Any(server => server.Host == network.Requests.Last().Host) &&
+                    network.Requests.Last().Host != "ovp.dresel.systems",
+                    "Automatic still fetches Nassau from a global server");
+                Check(Providers.OSM.OverpassEndpointPool.CoveredByNorthAmerica(25.7, -80.3, 25.9, -80.1) &&
+                    Providers.OSM.OverpassEndpointPool.CoveredByNorthAmerica(24.48, -81.9, 24.64, -81.7),
+                    "Miami and Key West remain covered");
+                Check(!Providers.OSM.OverpassEndpointPool.CoveredByNorthAmerica(25.7, -80.3, 25.9, -79.4),
+                    "a query that extends beyond the Florida coast must fit in full");
+                return 11;
             }
-            finally
-            {
-                if (System.IO.Directory.Exists(folder)) System.IO.Directory.Delete(folder, true);
-            }
-            return 4;
+            finally { System.IO.Directory.Delete(folder, true); }
         }
 
         private static int TheRealNetworkAcceptsCompressedAnswers()

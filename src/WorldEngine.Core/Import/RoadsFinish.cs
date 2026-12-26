@@ -33,6 +33,9 @@ namespace WorldEngine.Core.Import
         /// </summary>
         private const double MinimumWetRunMeters = 16d;
 
+        /// <summary>For comparisons in tests: leave one-way ends at the map edge as they are cut.</summary>
+        internal static bool SkipOneWayEdgeEnds;
+
         public const string CrossesWaterReason = "crosses water and is not marked as a bridge";
 
         /// <summary>
@@ -163,6 +166,22 @@ namespace WorldEngine.Core.Import
                 for (int i = 0; i < report.Count && turned.Count > 0; i++)
                     if (report[i].Outcome != Outcome.Skipped && turned.TryGetValue(report[i].Feature, out string? note))
                         report[i] = new ReportEntry(Outcome.Approximated, report[i].Feature, (report[i].Reason.Length > 0 ? report[i].Reason + "; " : string.Empty) + note, report[i].Count);
+            }
+            if (connections?.Kind == OutsideConnectionKind.Road && mapSizeMetres > 0 && !SkipOneWayEdgeEnds)
+            {
+                // Public issue 13: a one-way road cut at the edge leads nowhere.
+                var edge = new Dictionary<string, string>(StringComparer.Ordinal);
+                var counts = new OneWayEdgeEnds.Counts();
+                pieces = OneWayEdgeEnds.Run(pieces, s => types.TryGetValue(s.PrefabId, out RoadType? t) && t.OneWay, Minimum, Width, edge, counts);
+                if (counts.Before > 0)
+                    progress?.Invoke("Roads: one-way ends at the map edge without an outside connection: " + counts.Before.ToString(CultureInfo.InvariantCulture) + "; "
+                        + counts.Linked.ToString(CultureInfo.InvariantCulture) + " pairs joined, " + counts.Trimmed.ToString(CultureInfo.InvariantCulture) + " trimmed back ("
+                        + counts.TrimmedMetres.ToString("0", CultureInfo.InvariantCulture) + " m), " + counts.After.ToString(CultureInfo.InvariantCulture) + " left");
+                var stay = new HashSet<string>(pieces.Select(s => s.Feature), StringComparer.Ordinal);
+                for (int i = 0; i < report.Count && edge.Count > 0; i++)
+                    if (report[i].Outcome != Outcome.Skipped && edge.TryGetValue(report[i].Feature, out string? note))
+                        report[i] = new ReportEntry(stay.Contains(report[i].Feature) ? Outcome.Approximated : Outcome.Skipped, report[i].Feature,
+                            (report[i].Reason.Length > 0 ? report[i].Reason + "; " : string.Empty) + note, report[i].Count);
             }
             for (int i = 0; i < pieces.Count; i++) AddRetryParts(pieces[i], i.ToString(CultureInfo.InvariantCulture), Minimum(pieces[i]), ground);
             // Each piece's own minimum: doubled where an end meets another piece; a retry part meets its neighbours.
@@ -833,7 +852,7 @@ namespace WorldEngine.Core.Import
             return L(abc, bcd, w);
         }
 
-        private static RoadPoint At(RoadSubmission s, double t) => Blossom(s, t, t, t);
+        internal static RoadPoint At(RoadSubmission s, double t) => Blossom(s, t, t, t);
 
         internal static double Length(RoadSubmission s, double t0, double t1)
         {

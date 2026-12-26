@@ -177,8 +177,13 @@ namespace WorldEngine.Core.Providers.Networking
         private readonly Action<long> _received;
         private long _bytes;
 
-        public GuardedStream(Stream inner, TimeSpan stall, Action abort, Action<long> received)
+        private const string Remark = "<remark";
+        private readonly bool _checkRemarks;
+        private int _matched;
+
+        public GuardedStream(Stream inner, TimeSpan stall, Action abort, Action<long> received, bool checkRemarks = false)
         {
+            _checkRemarks = checkRemarks;
             _inner = inner; _stall = stall; _abort = abort; _received = received;
         }
 
@@ -201,6 +206,17 @@ namespace WorldEngine.Core.Providers.Networking
             }
             catch (OperationCanceledException) { _abort(); throw; }
             catch (Exception ex) { _abort(); throw new DownloadReadException(ex.Message, ex); }
+            // Overpass can return HTTP 200 with partial geometry followed by
+            // <remark>. Detect it even across reads, before the cache commits.
+            if (_checkRemarks)
+            {
+                for (int i = offset; i < offset + n; i++)
+                {
+                    _matched = buffer[i] == Remark[_matched] ? _matched + 1 : buffer[i] == Remark[0] ? 1 : 0;
+                    if (_matched == Remark.Length)
+                        throw new DownloadReadException("incomplete map data", new InvalidDataException("The server returned a partial answer."));
+                }
+            }
             _bytes += n;
             _received(_bytes);
             return n;

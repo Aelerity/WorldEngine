@@ -1,6 +1,6 @@
 # Known issues
 
-These are the limits of World Engine 0.9.0-beta.9 that you will meet. The
+These are the limits of World Engine 0.9.0-beta.10 that you will meet. The
 numbers come from measured runs on the places named; other places will differ,
 and none of them is a promise.
 
@@ -66,6 +66,15 @@ Generating a large city takes 10 to 35 minutes, depending on the place, the
 Road Detail and your computer. The panel shows an estimate before you start and
 the time left while it works.
 
+## Very large maps need a lot of memory
+
+A mod such as MapExt makes the map larger than the game's own 14 km. One
+network the size of Osaka was tested on a 57 km map (Main roads with Rail,
+123,000 road and track pieces). The game used up to 20 GB of memory while it built the
+network and about 17 GB afterwards. Larger networks are not tested. If the game
+closes while it builds the roads, turn off **Rail** under **Advanced → What to
+build**, take **Collectors** out of the road classes, or use a smaller map.
+
 ## Parking lots are still a trial
 
 The trial starts with the largest mapped lots. It builds up to 280 lots and
@@ -86,6 +95,14 @@ Game**. With the other side, the game reverses the mapped one-way streets.
   crowded places can be tight. The Import report names the crossings.
 - Maps built with "Use Road Builder roads" need Road Builder and World Engine to
   load. The option is off by default.
+- Only the 24 most important roads that leave the map get an outside connection.
+  A one-way road without one is joined to its opposite carriageway or shortened
+  to the last junction with a way out. A few long one-way motorways that leave
+  the map in a tunnel still end at the edge.
+- Some maps have a narrow, deep hole in the ground at a path or road. The
+  map of Davis has one about 50 m deep, under a cycle path.
+- In dense cities such as Istanbul, tunnel entrances can overlap the roads
+  beside them.
 - The place name search needs its server; when it is unavailable, type
   coordinates instead.
 - The panel is in English only.

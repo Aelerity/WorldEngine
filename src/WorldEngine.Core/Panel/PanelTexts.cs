@@ -233,7 +233,13 @@ namespace WorldEngine.Core.Panel
         public const string UnknownError = "unknown error";
 
         /// <summary>The line when the place check found nothing, and why.</summary>
-        public static string CheckFailed(string why) => "This place could not be checked: " + why + ".";
+        public static string CheckFailed(string why, bool showAttempts = true)
+        {
+            // The log keeps the server-by-server diagnostics. Keep the action visible on the panel.
+            if (!showAttempts && why.Length > 140)
+                return "World Engine couldn't suggest a scale. You can still press Generate.";
+            return "No scale suggestion because " + why + ". You can still press Generate.";
+        }
 
         public const string NoRoadCatalogue = "the game's road catalogue could not be read";
 
@@ -403,13 +409,13 @@ namespace WorldEngine.Core.Panel
         /// <summary>What to do with a map once it finished.</summary>
         public static readonly IReadOnlyList<string> NextSteps = new[]
         {
-            "1. Name the map.",
-            "2. Save it.",
-            "3. Find it under New Game, Custom Maps.",
+            "1. Save the map: at the top left, click the three dots beside Map, then Save map.",
+            "2. Type a File Name at the bottom right and click Save Map.",
+            "3. To play it: main menu, New Game, Select Mode, Custom Maps. It is listed under its Map Name.",
         };
 
         public static readonly IReadOnlyList<string> LeftHandNextSteps =
-            NextSteps.Append("4. Turn on left-hand traffic in New Game to keep one-way streets pointing the right way.").ToArray();
+            NextSteps.Append("4. On the Map Options page, turn on Left-hand Traffic to keep one-way streets pointing the right way.").ToArray();
 
         /// <summary>The fixed limits of the beta (spec #82).</summary>
         public static readonly IReadOnlyList<string> KnownLimits = new[]

@@ -82,6 +82,13 @@ namespace WorldEngine.Mod.Bridge
         // frame with the roads, every node is new and the joins come out as they do between roads.
         private readonly Dictionary<string, (int First, int Count)> _along = new Dictionary<string, (int, int)>(StringComparer.Ordinal);
         private int _roadCount;
+        // Where each frame ends in the queue: the first holds everything but the tracks the game cannot take at once (RailFrames).
+        private readonly List<int> _stops = new List<int>();
+        private string _railNote = string.Empty;
+        // Where the pieces of earlier frames end. A track of a later frame that meets none of them is built as given
+        // (CoursePosFlags.DisableMerge, as the game does for the roads of a new building): fitted to the roads already
+        // there, one in ten of the plain joins between two tracks came apart (Osaka, 2026-12-25).
+        private readonly HashSet<float3> _built = new HashSet<float3>();
 
         /// <summary>True when the named network (rail, paths) was built together with this Import's roads; the note says so for the report.</summary>
         public bool BuiltAlong(string what, out string note)
@@ -90,6 +97,7 @@ namespace WorldEngine.Mod.Bridge
             if (!_along.TryGetValue(what, out (int First, int Count) part)) return false;
             note = "Built together with the roads, in the same step and frame: " + part.Count + " planned " + what + " pieces handed to the game without its road tool. "
                 + "(Built after the roads, a piece joining a road's end came out at height 0 and the game dug the ground away under it.)";
+            if (what == "rail") note += _railNote;
             return true;
         }
 
@@ -99,16 +107,19 @@ namespace WorldEngine.Mod.Bridge
             if (_busy) throw new InvalidOperationException("Roads are already being built.");
             _what = what;
             _narrower = narrower;
-            _queue.Clear(); _queue.AddRange(pieces);
+            _queue.Clear(); _stops.Clear(); _built.Clear();
+            if (what != Fences) _railNote = string.Empty;
+            if (what == "rail") AddTracks(pieces, Array.Empty<RoadSubmission>()); else _queue.AddRange(pieces);
             if (what == "roads") _along.Clear();
             _roadCount = pieces.Count;
             // (The experiments that reshape the road queue know nothing of other networks: with one of them on, the others are built after.)
             if (what == "roads" && along != null && SpreadCapMetres <= 0f && SnapMetres <= 0f && ForkLengthMetres <= 0f)
-                foreach ((string name, IReadOnlyList<RoadSubmission> more) in along)
+                foreach ((string name, IReadOnlyList<RoadSubmission> more) in along.OrderBy(a => a.What == "rail" && a.Pieces.Count > RailFrames.PerFrame ? 1 : 0))
                 {
                     if (more.Count == 0) continue;
-                    _along[name] = (_queue.Count, more.Count);
-                    _queue.AddRange(more);
+                    int first = _queue.Count;
+                    if (name == "rail") AddTracks(more, _queue.ToArray()); else _queue.AddRange(more);
+                    _along[name] = (first, _queue.Count - first);
                 }
             if (what == "roads") _places.Clear();
             _endpoints.Clear(); _prefabs.Clear(); _curves = null;
@@ -119,6 +130,25 @@ namespace WorldEngine.Mod.Bridge
             Result = string.Empty;
             _busy = true;
             Import.ImportLog.Write("permanent " + _what + " start: " + _queue.Count + " pieces" + AlongText() + ", " + _perFrame + " a frame; network edges before " + _edgesBefore);
+        }
+
+        // Queues the tracks, spread over as many frames as the game needs.
+        private void AddTracks(IReadOnlyList<RoadSubmission> tracks, IReadOnlyList<RoadSubmission> beside)
+        {
+            RailFrames rail = RailFrames.Split(tracks, beside);
+            foreach (IReadOnlyList<RoadSubmission> frame in rail.Frames)
+            {
+                _queue.AddRange(frame);
+                // With one frame there is no stop: the paths queued after these tracks belong in it too.
+                if (rail.Frames.Count > 1) _stops.Add(_queue.Count);
+            }
+            if (rail.Frames.Count > 1)
+                _railNote = " The game cannot build this many tracks at once, so they were built in " + rail.Frames.Count + " frames, each with whole networks.";
+            if (rail.Divided > 0)
+                _railNote += " " + rail.Divided + " network(s) were too large for one frame and were divided: look for tracks that do not join there.";
+            if (rail.LeftOut.Count > 0)
+                _railNote += " " + rail.LeftOut.Count + " track pieces were left out: they meet roads or paths and must be built with them, and the game cannot take so many at once.";
+            if (_railNote.Length > 0) Import.ImportLog.Write("permanent rail:" + _railNote + " Tracks a frame: " + string.Join(", ", rail.Frames.Select(f => f.Count)));
         }
 
         // The terrain as it was before this Import's first road, kept for the paths and tracks built after the roads.
@@ -190,6 +220,9 @@ namespace WorldEngine.Mod.Bridge
             if (!_busy) return;
             long began = Stopwatch.GetTimestamp();
             _frame++;
+            // The game builds the whole network between two of these lines: a log that ends here says how far it came and with how much memory.
+            if (_what == "roads" && _frame <= LoggedFrames)
+                Import.ImportLog.Write("permanent roads frame " + _frame + ": " + _allEdges.CalculateEntityCount() + " network edges; " + MemoryStatus.Text());
             // The game has turned a frame's definitions into roads by the next frame; they are ours to remove.
             while (_live.Count > 0 && _live[0].Frame < _frame) { Release(_live[0].Definitions); _live.RemoveAt(0); }
             if (_curves == null)
@@ -225,7 +258,9 @@ namespace WorldEngine.Mod.Bridge
             {
                 if (!_archetype.Valid)
                     _archetype = EntityManager.CreateArchetype(ComponentType.ReadWrite<CreationDefinition>(), ComponentType.ReadWrite<NetCourse>(), ComponentType.ReadWrite<Updated>());
-                int count = Math.Min(_perFrame, _queue.Count - _cursor);
+                int stop = _queue.Count;
+                foreach (int s in _stops) if (s > _cursor) { stop = s; break; }
+                int count = Math.Min(_perFrame, stop - _cursor);
                 var usable = new List<(int Index, Entity Prefab)>(count);
                 for (int i = 0; i < count; i++)
                 {
@@ -238,8 +273,16 @@ namespace WorldEngine.Mod.Bridge
                 {
                     NativeArray<Entity> created = EntityManager.CreateEntity(_archetype, usable.Count, Allocator.Persistent);
                     _live.Add((_frame, created));
-                    for (int i = 0; i < usable.Count; i++) Write(created[i], _queue[usable[i].Index], usable[i].Prefab, _curves[usable[i].Index].Curve, _curves[usable[i].Index].Elevation);
+                    for (int i = 0; i < usable.Count; i++)
+                    {
+                        Bezier4x3 curve = _curves[usable[i].Index].Curve;
+                        bool alone = _built.Count > 0 && !_built.Contains(curve.a) && !_built.Contains(curve.d);
+                        Write(created[i], _queue[usable[i].Index], usable[i].Prefab, curve, _curves[usable[i].Index].Elevation, alone ? CoursePosFlags.DisableMerge : 0);
+                    }
+                    if (_stops.Count > 1)
+                        foreach (var piece in usable) { _built.Add(_curves[piece.Index].Curve.a); _built.Add(_curves[piece.Index].Curve.d); }
                     _emitted += usable.Count;
+                    if (_what == "roads") Import.ImportLog.Write("permanent roads: " + usable.Count + " pieces written in frame " + _frame + "; the game builds them now; " + MemoryStatus.Text());
                 }
                 Progress = "Building " + _what + " (permanent definitions): " + _cursor.ToString(CultureInfo.InvariantCulture) + " of " + _queue.Count.ToString(CultureInfo.InvariantCulture);
             }
@@ -261,6 +304,7 @@ namespace WorldEngine.Mod.Bridge
             _ownSeconds += (Stopwatch.GetTimestamp() - began) / (double)Stopwatch.Frequency;
         }
 
+        private const int LoggedFrames = 12;
         private int _diagnose, _groundCheck;
 
         /// <summary>
@@ -943,7 +987,7 @@ namespace WorldEngine.Mod.Bridge
             return (new Bezier4x3(a, b, c, d), elevation);
         }
 
-        private void Write(Entity definition, RoadSubmission s, Entity prefab, Bezier4x3 curve, float2 elevation)
+        private void Write(Entity definition, RoadSubmission s, Entity prefab, Bezier4x3 curve, float2 elevation, CoursePosFlags more = 0)
         {
             float3 a = curve.a, d = curve.d;
             EntityManager.SetComponentData(definition, new CreationDefinition
@@ -966,7 +1010,7 @@ namespace WorldEngine.Mod.Bridge
                     m_CourseDelta = 0f,
                     m_SplitPosition = 0f,
                     m_Elevation = new float2(elevation.x, elevation.x),
-                    m_Flags = CoursePosFlags.IsFirst,
+                    m_Flags = CoursePosFlags.IsFirst | more,
                     m_ParentMesh = -1
                 },
                 m_EndPosition = new CoursePos
@@ -977,7 +1021,7 @@ namespace WorldEngine.Mod.Bridge
                     m_CourseDelta = 1f,
                     m_SplitPosition = 1f,
                     m_Elevation = new float2(elevation.y, elevation.y),
-                    m_Flags = CoursePosFlags.IsLast,
+                    m_Flags = CoursePosFlags.IsLast | more,
                     m_ParentMesh = -1
                 }
             });

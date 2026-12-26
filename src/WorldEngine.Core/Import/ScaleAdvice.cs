@@ -174,6 +174,7 @@ namespace WorldEngine.Core.Import
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (RoadsLayer.RoadDownloadException ex) { return (null, ex.Message); }
+            catch (System.IO.IOException ex) { return (null, ex.Message); }
         }
 
         /// <summary>

@@ -24,6 +24,7 @@ namespace WorldEngine.Core.Tests
             CatalogueListsTrackTypes();
             BuildingRoadsAreNeverStreets();
             RailIsAppliedAfterTheRoads();
+            TracksAreSpreadOverFrames();
             await StreetTramDoesNotWidenARoadBuilderBlock();
             await TramTrackEndJoinsTheStreetTramEnd();
             await LightRailAndTramShareTheirNode();
@@ -576,6 +577,39 @@ namespace WorldEngine.Core.Tests
             throw new Exception("Check failed: " + what + " was accepted");
         }
 
+        /// <summary>
+        /// Public issue 12: more tracks than the game takes in one frame go to it in several. No network is cut, tracks
+        /// that meet a road are built with it, and a smaller plan is handed over as before.
+        /// </summary>
+        private static void TracksAreSpreadOverFrames()
+        {
+            // A line of tracks end to end, z metres north.
+            List<RoadSubmission> Line(string id, int count, double z, double elevation = 0) => Enumerable.Range(0, count).Select(i =>
+            {
+                RoadPoint P(double x) => new RoadPoint(x, z);
+                return new RoadSubmission("rail " + id, id, id + ":" + i, "TrackPrefab:Twoway Train Track", id + "#" + i, id + "#" + (i + 1), P(i * 30), P(i * 30 + 10), P(i * 30 + 20), P(i * 30 + 30))
+                { StartElevationMetres = elevation, EndElevationMetres = elevation };
+            }).ToList();
+            var tracks = Line("a", 40, 0).Concat(Line("b", 70, 100)).Concat(Line("c", 50, 200)).Concat(Line("d", 30, 300)).ToList();
+            var road = Line("road", 1, 300);
+            RailFrames few = RailFrames.Split(tracks, road, 190, 300);
+            Check(few.Frames.Count == 1 && ReferenceEquals(few.Frames[0], tracks), "tracks: a plan within the limit is handed over unchanged, in one frame");
+
+            RailFrames many = RailFrames.Split(tracks, road, 100, 150);
+            Check(many.Frames.SelectMany(x => x).OrderBy(s => s.PieceId).SequenceEqual(tracks.OrderBy(s => s.PieceId)) && many.LeftOut.Count == 0, "tracks: every piece is in one frame");
+            Check(many.Frames.All(x => x.Count <= 100) && many.Frames.Count == 2, "tracks: no frame holds more than the limit: " + string.Join(", ", many.Frames.Select(x => x.Count)));
+            Check(tracks.GroupBy(s => s.SourceId).All(n => many.Frames.Count(x => x.Any(s => s.SourceId == n.Key)) == 1), "tracks: no network is cut over frames");
+            Check(many.Frames[0].Any(s => s.SourceId == "d"), "tracks: the line that meets the road is built with it, though it is the shortest");
+            Check(RailFrames.Split(tracks, Line("bridge", 1, 300, elevation: 12), 100, 150).Frames[0].First().SourceId != "d", "tracks: a road passing over a line does not meet it");
+
+            RailFrames large = RailFrames.Split(Line("long", 260, 0), Array.Empty<RoadSubmission>(), 100, 150);
+            Check(large.Divided == 1 && large.Frames.Where(x => x.Count > 0).Select(x => x.Count).SequenceEqual(new[] { 100, 100, 60 }), "tracks: only a network beyond what the game takes is divided, and counted");
+            int cuts = large.Frames.SelectMany((x, i) => x.SelectMany(s => new[] { (s.StartEndpoint, i), (s.EndEndpoint, i) })).Distinct().GroupBy(p => p.Item1).Count(g => g.Count() > 1);
+            Check(cuts <= 3, "tracks: a divided line is cut at few places: " + cuts);
+
+            RailFrames crowded = RailFrames.Split(Line("x", 100, 0).Concat(Line("y", 90, 300)).ToList(), Line("r", 1, 0).Concat(Line("q", 1, 300)), 100, 150);
+            Check(crowded.LeftOut.Count == 90 && crowded.Frames.All(x => x.Count <= 150), "tracks: what must be built with the roads and does not fit is left out and counted, never handed over");
+        }
         private static void Check(bool condition, string what)
         {
             if (!condition) throw new Exception("Check failed: " + what);

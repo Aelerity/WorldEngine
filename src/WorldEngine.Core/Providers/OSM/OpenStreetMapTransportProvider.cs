@@ -101,7 +101,12 @@ namespace WorldEngine.Core.Providers.OSM
 
         public ProviderDescriptor Descriptor { get; }
 
-        public OsmTransportRequestPlan Plan(MapCoordinateContext context, string cacheEpoch, string endpoint = DefaultEndpoint)
+        public OsmTransportRequestPlan Plan(MapCoordinateContext context, string cacheEpoch, string endpoint = DefaultEndpoint) =>
+            Plan(context, cacheEpoch, endpoint, 1, null);
+
+        // Split the provider envelope, never the ways. Overpass returns complete ways
+        // and restriction members, including nodes outside each box.
+        internal OsmTransportRequestPlan Plan(MapCoordinateContext context, string cacheEpoch, string endpoint, int divisions, string? highways)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
             if (string.IsNullOrWhiteSpace(cacheEpoch)) throw new ArgumentException("OSM cache epoch is required so live OSM data cannot be cached indefinitely under one semantic request identity.", nameof(cacheEpoch));
@@ -111,18 +116,26 @@ namespace WorldEngine.Core.Providers.OSM
             Uri[] endpointUris = OverpassEndpointPool.Resolve(endpoint, DefaultEndpoint);
             if (!Descriptor.Coverage.Covers(context.AreaOfInterest)) throw new InvalidOperationException("OpenStreetMap coverage does not include the requested AOI.");
 
+            if (divisions < 1 || divisions > 4) throw new ArgumentOutOfRangeException(nameof(divisions));
             GeographicEnvelope envelope = context.ProviderQueryEnvelope;
-            List<OsmTransportRequestSlice> slices = new List<OsmTransportRequestSlice>(envelope.LongitudeIntervals.Count);
-            for (int i = 0; i < envelope.LongitudeIntervals.Count; i++)
+            var slices = new List<OsmTransportRequestSlice>();
+            // Use exactly the same coordinate on both sides of a seam. Preserve the
+            // original outer bounds even when subtraction and addition round differently.
+            double Edge(double low, double high, int i) => i == divisions ? high : low + (high - low) * i / divisions;
+            foreach (LongitudeInterval interval in envelope.LongitudeIntervals)
+            for (int row = 0; row < divisions; row++)
+            for (int column = 0; column < divisions; column++)
             {
-                LongitudeInterval interval = envelope.LongitudeIntervals[i];
-                double south = envelope.SouthDegrees;
-                double west = interval.WestDegrees;
-                double north = envelope.NorthDegrees;
-                double east = interval.EastDegrees;
-                string query = BuildQuery(south, west, north, east);
+                double south = Edge(envelope.SouthDegrees, envelope.NorthDegrees, row);
+                double north = Edge(envelope.SouthDegrees, envelope.NorthDegrees, row + 1);
+                double west = Edge(interval.WestDegrees, interval.EastDegrees, column);
+                double east = Edge(interval.WestDegrees, interval.EastDegrees, column + 1);
+                string query = BuildQuery(south, west, north, east, highways);
                 string queryHash = Sha256(query);
-                string stableResource = "overpass-bbox/" + F(south) + "," + F(west) + "," + F(north) + "," + F(east);
+                // SameAreaCache can reuse an entire containing bbox, even across
+                // query versions. Sections must be exact, and never stand in for a full query.
+                string prefix = highways != null ? "overpass-main-section/" : divisions > 1 ? "overpass-section/" : "overpass-bbox/";
+                string stableResource = prefix + F(south) + "," + F(west) + "," + F(north) + "," + F(east);
                 ProviderRequestIdentity identity = new ProviderRequestIdentity(
                     Descriptor,
                     "POST",
@@ -137,20 +150,27 @@ namespace WorldEngine.Core.Providers.OSM
                         { "cacheEpoch", canonicalEpoch }
                     });
                 DownloadRequestSpec request = new DownloadRequestSpec(identity, endpointUris, server => BuildHttpRequest(server, query));
-                slices.Add(new OsmTransportRequestSlice(i, south, west, north, east, query, request));
+                slices.Add(new OsmTransportRequestSlice(slices.Count, south, west, north, east, query, request));
             }
             return new OsmTransportRequestPlan(Descriptor, slices, QueryContractVersion, canonicalEpoch);
         }
 
-        public string BuildQuery(double south, double west, double north, double east)
+        public string BuildQuery(double south, double west, double north, double east) =>
+            BuildQuery(south, west, north, east, null);
+
+        private static string BuildQuery(double south, double west, double north, double east, string? highways)
         {
             ValidateBbox(south, west, north, east);
             string bbox = "(" + F(south) + "," + F(west) + "," + F(north) + "," + F(east) + ")";
             StringBuilder b = new StringBuilder(768);
             b.Append("[out:xml][timeout:120];\n(");
-            b.Append("\n  way[\"highway\"]").Append(bbox).Append(';');
-            b.Append("\n  way[\"railway\"]").Append(bbox).Append(';');
-            b.Append("\n  way[\"route\"=\"ferry\"]").Append(bbox).Append(';');
+            if (highways == null)
+            {
+                b.Append("\n  way[\"highway\"]").Append(bbox).Append(';');
+                b.Append("\n  way[\"railway\"]").Append(bbox).Append(';');
+                b.Append("\n  way[\"route\"=\"ferry\"]").Append(bbox).Append(';');
+            }
+            else b.Append("\n  way[\"highway\"~\"^(").Append(highways).Append(")$\"]").Append(bbox).Append(';');
             b.Append("\n)->.transportWays;\n(");
             b.Append("\n  rel(bw.transportWays)[\"type\"=\"restriction\"];");
             b.Append("\n)->.restrictionRelations;\n(");

@@ -1,6 +1,6 @@
 # Paradox Mods page text
 
-The text for the mod's page on Paradox Mods, version 0.9.0-beta.9. The short
+The text for the mod's page on Paradox Mods, version 0.9.0-beta.10. The short
 description is also `ShortDescription` in
 `src/WorldEngine.Mod/Properties/PublishConfiguration.xml`; its
 `LongDescription` holds the longer description with the known limits and how
@@ -64,7 +64,8 @@ How to use it:
 2. Search for a place and pick a result, or type coordinates.
 3. Choose Main roads, Streets or Everything. The panel suggests a Scale that suits the place and estimates the time.
 4. Press Generate. The panel shows the step, a progress bar and the time left.
-5. When it has finished: name the map, save it, and find it under New Game, Custom Maps.
+5. When it has finished, save the map: at the top left, click the three dots beside Map, then Save map. Type a File Name at the bottom right and click Save Map.
+6. To play it, go to the main menu: New Game, Select Mode, Custom Maps. The list opens on Default Maps, so switch to Custom Maps.
 
 Every other option is under Advanced.
 

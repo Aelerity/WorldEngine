@@ -77,7 +77,8 @@ namespace WorldEngine.Mod.Bridge
 
         private Stage _stage = Stage.Idle;
         private readonly List<Entity> _queue = new List<Entity>();
-        private readonly List<Entity> _batch = new List<Entity>();
+        private readonly List<Entity> _batch = new List<Entity>(BatchSize);
+        private readonly HashSet<Entity> _usedNodes = new HashSet<Entity>();
         private readonly Dictionary<Entity, Refusal> _refused = new Dictionary<Entity, Refusal>();
         private int _total;
         private int _checked;
@@ -224,19 +225,26 @@ namespace WorldEngine.Mod.Bridge
         private void TakeBatch()
         {
             _batch.Clear();
-            var used = new HashSet<Entity>();
+            _usedNodes.Clear();
+            int deferred = 0;
             for (int i = 0; i < _queue.Count && _batch.Count < BatchSize; i++)
             {
                 Entity edge = _queue[i];
                 if (EntityManager.Exists(edge) && EntityManager.HasComponent<Edge>(edge))
                 {
                     Edge e = EntityManager.GetComponentData<Edge>(edge);
-                    if (used.Contains(e.m_Start) || used.Contains(e.m_End)) continue;
-                    used.Add(e.m_Start); used.Add(e.m_End);
+                    if (_usedNodes.Contains(e.m_Start) || _usedNodes.Contains(e.m_End))
+                    {
+                        _queue[deferred++] = edge;
+                        continue;
+                    }
+                    _usedNodes.Add(e.m_Start); _usedNodes.Add(e.m_End);
                 }
                 _batch.Add(edge);
-                _queue.RemoveAt(i--);
             }
+            // The visited prefix now starts with all deferred edges in their old
+            // order. Shift the untouched suffix once instead of once per edge.
+            _queue.RemoveRange(deferred, _batch.Count);
         }
 
         // RoadUpgradeSystem.EmitEdgeUpgrade with the edge's Upgraded flags as they are.

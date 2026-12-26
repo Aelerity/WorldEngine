@@ -268,6 +268,7 @@ namespace WorldEngine.Core.Panel
         {
             var json = new StringBuilder(2048);
             json.Append("{\"busy\":").Append(Busy ? "true" : "false");
+            json.Append(",\"regionPrefetchVersion\":1");
             Text(json, "state", StateName(State));
             Strings(json, "sections", Sections);
             json.Append(",\"advancedGroups\":[");

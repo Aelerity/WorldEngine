@@ -26,6 +26,13 @@ namespace WorldEngine.Mod.Bridge
         {
             Name = name; Prefab = prefab; Archetype = archetype; Physical = physical; PlacementOffset = placementOffset;
             Info = new TreeSpeciesInfo(name, heightMetres);
+            // Every tree is created directly from this immutable archetype. Inspect it
+            // once per species, before any per-instance components are added.
+            using var types = archetype.GetComponentTypes();
+            HasSeed = TreeWriter.Contains<PseudoRandomSeed>(types);
+            HasDecoration = TreeWriter.Contains<Decoration>(types);
+            HasColor = TreeWriter.Contains<CustomMeshColor>(types);
+            NeedsSurface = physical && !TreeWriter.Contains<Game.Objects.Surface>(types);
         }
 
         /// <summary>Name, height, class, genus and region, classified by Core's one name table (<see cref="SpeciesNames"/>).</summary>
@@ -41,6 +48,10 @@ namespace WorldEngine.Mod.Bridge
         public Entity Prefab { get; }
         public EntityArchetype Archetype { get; }
         public bool Physical { get; }
+        internal bool HasSeed { get; }
+        internal bool HasDecoration { get; }
+        internal bool HasColor { get; }
+        internal bool NeedsSurface { get; }
         public float3 PlacementOffset { get; }
     }
 
@@ -127,13 +138,13 @@ namespace WorldEngine.Mod.Bridge
                 _manager.SetComponentData(entity, new Transform(position, rotation));
                 _manager.SetComponentData(entity, new PrefabRef { m_Prefab = kind.Prefab });
                 _manager.SetComponentData(entity, ObjectUtils.InitializeTreeState(plan.Age(i)));
-                if (_manager.HasComponent<PseudoRandomSeed>(entity))
+                if (kind.HasSeed)
                     _manager.SetComponentData(entity, new PseudoRandomSeed(plan.VariationSeed(i)));
-                if (_manager.HasComponent<Decoration>(entity))
+                if (kind.HasDecoration)
                     _manager.SetComponentEnabled<Decoration>(entity, false);
-                if (_manager.HasComponent<CustomMeshColor>(entity))
+                if (kind.HasColor)
                     _manager.SetComponentEnabled<CustomMeshColor>(entity, false);
-                if (kind.Physical && !_manager.HasComponent<Game.Objects.Surface>(entity))
+                if (kind.NeedsSurface)
                     _manager.AddComponent<Game.Objects.Surface>(entity);
                 if (sampleEvery > 0 && i % sampleEvery == 0) samples.Add(entity);
             }
@@ -183,7 +194,7 @@ namespace WorldEngine.Mod.Bridge
                     && Contains<Plant>(types) && Contains<Transform>(types) && Contains<PrefabRef>(types);
         }
 
-        private static bool Contains<T>(NativeArray<ComponentType> types)
+        internal static bool Contains<T>(NativeArray<ComponentType> types)
             where T : unmanaged
         {
             TypeIndex target = TypeManager.GetTypeIndex<T>();

@@ -124,9 +124,7 @@ namespace WorldEngine.Core.Import
                 try
                 {
                     downloadDeadline.Token.ThrowIfCancellationRequested();
-                    // The regional server responds with empty XML outside its extract. Use it only for tiles inside the
-                    // contiguous United States' bounding box, well within its North American coverage.
-                    bool coveredByMirror = south >= 24d && north <= 50d && west >= -126d && east <= -65d;
+                    bool coveredByMirror = OverpassEndpointPool.CoveredByNorthAmerica(south, west, north, east);
                     var fetch = new DownloadRequestSpec(identity, coveredByMirror ? northAmericaEndpoints : endpoints,
                         server => StreetTrees.Post(server, query)) { Budget = budget };
                     SourceResponse response = await source.FetchAsync(fetch, downloadDeadline.Token).ConfigureAwait(false);

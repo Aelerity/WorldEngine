@@ -52,7 +52,8 @@ How to use it:
 2. Search for a place and pick a result, or type coordinates.
 3. Choose Main roads, Streets or Everything. The panel suggests a Scale that suits the place and estimates the time.
 4. Press Generate. The panel shows the step, a progress bar and the time left.
-5. When it has finished: name the map, save it, and find it under New Game, Custom Maps.
+5. When it has finished, save the map: at the top left, click the three dots beside Map, then Save map. Type a File Name at the bottom right and click Save Map.
+6. To play it, go to the main menu: New Game, Select Mode, Custom Maps. The list opens on Default Maps, so switch to Custom Maps.
 
 Every other option is under Advanced.
 
@@ -70,11 +71,11 @@ Source code: https://github.com/Aelerity/WorldEngine</LongDescription>
   <Screenshot Value='' />
   <Tag Value='' />
   <ForumLink Value='' />
-  <ModVersion Value='0.9.0-beta.9' />
+  <ModVersion Value='0.9.0-beta.10' />
   <GameVersion Value='1.7.*' />
   <Dependency Id='' />
   <RequiredDLC Value='' />
-  <ChangeLog Value='- Left-hand traffic in countries that drive on the left, chosen from the map centre. You can change it under Advanced → Roads. Choose the same side in New Game, or one-way streets are reversed.&#10;- Roads that crossed without a junction are bent apart where there is room. In Istanbul such crossings went from 48 to 10.&#10;- Short mapped underpasses are built as tunnels instead of at street level.&#10;- The first step shows what it is working on and gives a time estimate early. Fences download while roads are planned, so it finishes sooner.&#10;- Paths beside a moved road are no longer left out as its sidewalk.' />
+  <ChangeLog Value='- Very large maps no longer crash the game because of too many railway tracks at once. A 57 km map can need 20 GB of memory.&#10;- One-way roads that stop at the edge of the map are joined to their other direction, shortened or left out.&#10;- The place is filled in as the Map Name when you have not typed one, and the panel shows each step for saving the map.&#10;- New page Options → World Engine → Downloads: choose the OpenStreetMap server, see the space used and set a limit. Based on work by Kevin Hallmark.&#10;- When the map centre lies in water, the traffic side follows the nearest land.' />
   <ExternalLink Type='github' Url='https://github.com/Aelerity/WorldEngine' />
   <AccessLevel Value='Public' />
 </Publish>

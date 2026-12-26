@@ -72,6 +72,10 @@ namespace WorldEngine.Core.Panel
     public sealed class PanelInput
     {
         public IEnumerable<Layer> Layers { get; set; } = PanelDefaults.Layers;
+
+        /// <summary>The running Import's own Layers. A tile requested by command brings its own, so they can differ from the Layers ticked; null when none runs.</summary>
+        public IEnumerable<Layer>? RunningLayers { get; set; }
+
         public DetailLevel DetailLevel { get; set; } = PanelDefaults.DetailLevel;
         public bool ForceInvalidShape { get; set; } = PanelDefaults.ForceInvalidShape;
         public TreeDensity TreeDensity { get; set; } = PanelDefaults.TreeDensity;

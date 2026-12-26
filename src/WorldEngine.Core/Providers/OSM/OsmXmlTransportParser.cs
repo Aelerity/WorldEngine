@@ -69,6 +69,8 @@ namespace WorldEngine.Core.Providers.OSM
                             if (!StringComparer.Ordinal.Equals(version, "0.6"))
                                 throw new OsmTransportParseException(OsmTransportParseFailureKind.InvalidElement, "OSM XML root must declare version 0.6.");
                         }
+                        else if (reader.Depth == 1 && reader.Name == "remark")
+                            throw new OsmTransportParseException(OsmTransportParseFailureKind.InvalidElement, "OpenStreetMap returned an incomplete road download.");
                         else if (reader.Name == "node")
                         {
                             RawNode node = ReadNode(reader, cancellationToken);

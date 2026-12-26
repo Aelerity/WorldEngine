@@ -77,6 +77,7 @@ namespace WorldEngine.Core.Import
 
         private static readonly HashSet<string> MainClasses = Set("motorway", "trunk", "primary", "secondary", "tertiary",
             "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link");
+        internal static readonly string MainHighways = string.Join("|", MainClasses.OrderBy(h => h, StringComparer.Ordinal));
         private static readonly HashSet<string> StreetClasses = Set("residential", "unclassified", "living_street");
         private static readonly HashSet<string> OtherDriveableClasses = Set("track", "road");
         private static readonly HashSet<string> NotInUseClasses = Set("construction", "proposed", "planned", "abandoned", "disused", "razed", "demolished");

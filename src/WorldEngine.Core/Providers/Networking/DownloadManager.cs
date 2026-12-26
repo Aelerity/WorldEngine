@@ -19,6 +19,10 @@ namespace WorldEngine.Core.Providers.Networking
         private readonly Func<Uri,HttpRequestMessage>? _toServer;
         /// <summary>The servers that can answer this request, or empty when the factory picks the address itself.</summary>
         public System.Collections.Generic.IReadOnlyList<Uri> Servers{get;}=Array.Empty<Uri>();
+        internal DownloadRequestSpec WithServer(Uri server) =>
+            new DownloadRequestSpec(Identity, new[] { server }, _toServer ?? throw new InvalidOperationException())
+            { Budget = Budget, Watch = Watch };
+
         internal HttpRequestMessage Build(string? secret,int attempt,Uri? server=null){if(attempt<1)throw new ArgumentOutOfRangeException(nameof(attempt));var m=(server!=null&&_toServer!=null?_toServer(server):_factory(secret,attempt))??throw new InvalidOperationException("Request factory returned null.");if(m.RequestUri==null){m.Dispose();throw new InvalidOperationException("Request URI required.");}if(!AllowInsecureTransportForTests&&!string.Equals(m.RequestUri.Scheme,Uri.UriSchemeHttps,StringComparison.OrdinalIgnoreCase)){m.Dispose();throw new InvalidOperationException("Production provider requests require HTTPS.");}return m;}public override string ToString()=>Identity.CanonicalMetadata;
     }
     public sealed class AcquisitionResult
@@ -31,6 +35,7 @@ namespace WorldEngine.Core.Providers.Networking
     {
         private readonly HttpClient _http;private readonly ContentAddressedCache _cache;private readonly ICredentialStore _credentials;private readonly ProviderHealthMonitor _health;private readonly IClock _clock;private readonly IDelayScheduler _delay;private readonly ConcurrentDictionary<string,ProviderRateLimiter> _limiters=new ConcurrentDictionary<string,ProviderRateLimiter>(StringComparer.Ordinal);private readonly ConcurrentDictionary<string,Lazy<Task<AcquisitionResult>>> _inflight=new ConcurrentDictionary<string,Lazy<Task<AcquisitionResult>>>(StringComparer.Ordinal);private bool _disposed;
         public DownloadManager(HttpClient http,ContentAddressedCache cache,ICredentialStore credentials,ProviderHealthMonitor health,IClock clock,IDelayScheduler delay){_http=http;_cache=cache;_credentials=credentials;_health=health;_clock=clock;_delay=delay;}
+        internal CacheRetention? Retention { get; set; }
         public async Task<AcquisitionResult> AcquireAsync(DownloadRequestSpec request,CancellationToken callerToken){if(_disposed)throw new ObjectDisposedException(nameof(DownloadManager));if(callerToken.IsCancellationRequested)throw new OperationCanceledException(callerToken);var lookup=await _cache.TryGetAsync(request.Identity,callerToken).ConfigureAwait(false);if(lookup.Hit)return AcquisitionResult.Cached(request.Identity,lookup.Entry!);var lazy=_inflight.GetOrAdd(request.Identity.RequestKey,_=>new Lazy<Task<AcquisitionResult>>(()=>AcquireUncached(request,lookup.Corrupted,CancellationToken.None),LazyThreadSafetyMode.ExecutionAndPublication));try{return await AwaitWithCancellation(lazy.Value,callerToken).ConfigureAwait(false);}finally{if(lazy.IsValueCreated&&lazy.Value.IsCompleted)_inflight.TryRemove(request.Identity.RequestKey,out _);}}
         /// <summary>
         /// Downloads the request again even when the cache holds an answer, and saves the new answer
@@ -50,8 +55,11 @@ try{return await AwaitWithCancellation(lazy.Value,callerToken).ConfigureAwait(fa
         // Tries the servers in turn until one answers, the provider's retries are spent, or the
         // budget for an answer is spent. Each try waits at most the budget's attempt time (and the
         // provider's request timeout) for an answer; an answer that stops arriving fails its try.
-        private async Task<AcquisitionResult> AcquireUncached(DownloadRequestSpec request,bool recovered,CancellationToken ct)
+        internal async Task<AcquisitionResult> AcquireUncached(DownloadRequestSpec request,bool recovered,CancellationToken ct,bool singleAttempt=false)
         {
+            // The caller can stop waiting before a shared download finishes. Protect
+            // the writer through both blob and index publication in that case.
+            using var writer = Retention?.Begin(_cache.Root);
             var p=request.Identity.Provider;
             string? secret=null;
             if(p.CredentialRequirement.Required)
@@ -61,9 +69,9 @@ try{return await AwaitWithCancellation(lazy.Value,callerToken).ConfigureAwait(fa
             }
             var limiter=_limiters.GetOrAdd(p.ProviderId.Value,_=>new ProviderRateLimiter(p.RateLimitPolicy,_clock,_delay));
             DownloadBudget budget=request.Budget??DefaultBudget;
-            if(budget.FirstBackoff.HasValue)return await AcquireScheduled(request,secret,limiter,budget,recovered,ct).ConfigureAwait(false);
+            if(!singleAttempt && budget.FirstBackoff.HasValue)return await AcquireScheduled(request,secret,limiter,budget,recovered,ct).ConfigureAwait(false);
             var clock=new Spent();
-            int max=p.RateLimitPolicy.MaximumRetries+1;
+            int max=singleAttempt ? 1 : p.RateLimitPolicy.MaximumRetries+1;
             var tries=new System.Collections.Generic.List<string>();
             AcquisitionResult? last=null;
             Uri[] order=Rank(request.Servers);
@@ -122,6 +130,7 @@ try{return await AwaitWithCancellation(lazy.Value,callerToken).ConfigureAwait(fa
             Uri[] ranked=Rank(request.Servers);
             Uri?[] order=ranked.Length==0?new Uri?[]{null}:ranked;
             var ready=new TimeSpan[order.Length];var failures=new int[order.Length];var rejected=new bool[order.Length];
+            bool firstRateLimited=false;
             TimeSpan wait=budget.Attempt;
             var tries=new System.Collections.Generic.List<string>();
             AcquisitionResult? last=null;
@@ -130,6 +139,10 @@ try{return await AwaitWithCancellation(lazy.Value,callerToken).ConfigureAwait(fa
                 int pick=-1;
                 for(int i=0;i<order.Length;i++)if(!rejected[i]&&(pick<0||ready[i]<ready[pick]))pick=i;
                 if(pick<0)break;
+                // Fast mirror errors can exhaust every try during the leading server's
+                // 429 cooldown. Give it one retry within the same time and attempt limits.
+                if(attempt==max && firstRateLimited && failures[0]==1 && failures[pick]>0
+                    && ready[0]+budget.Attempt<=budget.Answer)pick=0;
                 TimeSpan rest=ready[pick]-clock.Elapsed;
                 if(rest>TimeSpan.Zero)
                 {
@@ -146,6 +159,7 @@ try{return await AwaitWithCancellation(lazy.Value,callerToken).ConfigureAwait(fa
                 if(t.Final&&!(t.Rejected&&order.Length>1))return t.Result!;
                 last=t.Result;
                 if(t.Rejected){rejected[pick]=true;continue;}
+                if(attempt==1)firstRateLimited=t.Result?.StatusCode==(HttpStatusCode)429;
                 if(t.NoAnswer)wait=DownloadBudget.Min(budget.MaximumAttempt,wait+wait);
                 TimeSpan back=Doubling(budget.FirstBackoff!.Value,failures[pick]++);
                 if(t.RetryAfter>back)back=t.RetryAfter;
@@ -342,7 +356,8 @@ try{return await AwaitWithCancellation(lazy.Value,callerToken).ConfigureAwait(fa
                                 {
                                     Stream raw=await Deadline.Within(response.Content.ReadAsStreamAsync(),budget.Stall,bodyCts,bodyCts.Token).ConfigureAwait(false);
                                     using(var stream=new GuardedStream(raw,budget.Stall,()=>{try{bodyCts.Cancel();}catch(ObjectDisposedException){}response.Dispose();},
-                                        n=>{bytes=n;if(DateTime.UtcNow-lastTold>=TimeSpan.FromSeconds(1)){lastTold=DateTime.UtcNow;Tell(DownloadAttemptStage.Receiving,"receiving");}}))
+                                        n=>{bytes=n;if(DateTime.UtcNow-lastTold>=TimeSpan.FromSeconds(1)){lastTold=DateTime.UtcNow;Tell(DownloadAttemptStage.Receiving,"receiving");}},
+                                        checkRemarks: p.DatasetId.Value == "osm-transport"))
                                     {
                                         var entry=await _cache.StoreAsync(request.Identity,stream,p.RateLimitPolicy.MaximumResponseBytes,bodyCts.Token).ConfigureAwait(false);
                                         _health.ReportSuccess(p.ProviderId);
